@@ -21,6 +21,10 @@ from AI.schemas.task import (
     TaskAgentRequest,
     TaskAgentResponse,
 )
+from AI.schemas.specialists import (
+    CareerRequest, CareerResponse, ResearchRequest, ResearchResponse,
+    TeamMatchingRequest, TeamMatchingResponse, KnowledgeRequest, KnowledgeResponse,
+)
 
 __all__ = [
     "BaseRequest",
@@ -45,4 +49,12 @@ __all__ = [
     "TaskProgressResult",
     "TaskAgentRequest",
     "TaskAgentResponse",
+    "CareerRequest",
+    "CareerResponse",
+    "ResearchRequest",
+    "ResearchResponse",
+    "TeamMatchingRequest",
+    "TeamMatchingResponse",
+    "KnowledgeRequest",
+    "KnowledgeResponse",
 ]
