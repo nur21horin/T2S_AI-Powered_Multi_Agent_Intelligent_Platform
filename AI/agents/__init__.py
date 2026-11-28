@@ -6,6 +6,7 @@ from .career_agent import CareerAgent
 from .research_agent import ResearchAgent
 from .team_matcing_agent import TeamMatchingAgent
 from .knowledge_agent import KnowledgeAgent
+from .orchestrator import Orchestrator
 
 __all__ = [
     "BaseAgent",
@@ -15,4 +16,5 @@ __all__ = [
     "ResearchAgent",
     "TeamMatchingAgent",
     "KnowledgeAgent",
+    "Orchestrator",
 ]
