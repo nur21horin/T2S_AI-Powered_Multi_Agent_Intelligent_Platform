@@ -25,6 +25,9 @@ from AI.schemas.specialists import (
     CareerRequest, CareerResponse, ResearchRequest, ResearchResponse,
     TeamMatchingRequest, TeamMatchingResponse, KnowledgeRequest, KnowledgeResponse,
 )
+from AI.schemas.orchestrator import (
+    ConversationTurn, OrchestratorRequest, OrchestratorResponse, AgentOutcome,
+)
 
 __all__ = [
     "BaseRequest",
@@ -57,4 +60,8 @@ __all__ = [
     "TeamMatchingResponse",
     "KnowledgeRequest",
     "KnowledgeResponse",
+    "ConversationTurn",
+    "OrchestratorRequest",
+    "OrchestratorResponse",
+    "AgentOutcome",
 ]
