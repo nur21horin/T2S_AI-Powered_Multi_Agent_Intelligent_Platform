@@ -31,6 +31,7 @@ class ResearchAgent(PlatformAgent):
                          self._records(opportunity_data, tool_name="get_research_projects")]
         prompt = json.dumps({
             "area_of_interest": request.area_of_interest,
+            "conversation_context": request.context,
             "student_skills_and_interests": skills.model_dump(mode="json"),
             "published_research_opportunities": [item.model_dump(mode="json") for item in opportunities],
             "output_schema": ResearchDraft.model_json_schema(),
