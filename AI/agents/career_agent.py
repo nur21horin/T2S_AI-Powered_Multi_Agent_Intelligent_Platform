@@ -31,6 +31,7 @@ class CareerAgent(PlatformAgent):
                          self._records(opportunity_data, tool_name="get_available_opportunities")]
         prompt = json.dumps({
             "career_goal": request.career_goal,
+            "conversation_context": request.context,
             "student_skills": skills.model_dump(mode="json"),
             "published_opportunities": [item.model_dump(mode="json") for item in opportunities],
             "output_schema": CareerDraft.model_json_schema(),
