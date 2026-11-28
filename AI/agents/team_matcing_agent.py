@@ -42,6 +42,7 @@ class TeamMatchingAgent(PlatformAgent):
             extraction = self._invoke_structured(
                 json.dumps({
                     "project_context": request.project_context or "",
+                    "conversation_context": request.context,
                     "project_title": project.title if project else None,
                     "project_description": project.description if project else None,
                     "project_objectives": project.objectives if project else None,
@@ -66,6 +67,7 @@ class TeamMatchingAgent(PlatformAgent):
                       self._records(candidate_data, tool_name="find_complementary_skills")]
         prompt = json.dumps({
             "project_context": request.project_context or "",
+            "conversation_context": request.context,
             "project": project.model_dump(mode="json") if project else None,
             "current_student_skills": own.skills,
             "required_skills": required,
