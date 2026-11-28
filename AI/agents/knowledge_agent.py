@@ -39,6 +39,7 @@ class KnowledgeAgent(PlatformAgent):
             )
         prompt = json.dumps({
             "question": request.question,
+            "conversation_context": request.context,
             "platform_resources": [resource.model_dump(mode="json") for resource in resources],
             "output_schema": KnowledgeDraft.model_json_schema(),
             "instructions": "Return JSON only. Cite resource_ids only from platform_resources; if evidence is insufficient, say so.",
