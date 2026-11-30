@@ -23,6 +23,7 @@ from app.security.tokens import (
 )
 from app.security.csrf import is_valid_csrf_token
 from app.services.email_service import EmailSender
+from app.utils.datetime import as_utc
 
 
 class AuthService:
@@ -159,7 +160,7 @@ class AuthService:
             or token.purpose != AuthTokenPurpose.REFRESH
             or token.consumed_at is not None
             or token.revoked_at is not None
-            or token.expires_at <= now
+            or self._as_utc(token.expires_at) <= now
         ):
             raise UnauthorizedError("Authentication required.")
         user = self.users.get_by_id(self.db, token.user_id)
@@ -280,10 +281,15 @@ class AuthService:
             or token.purpose != purpose
             or token.consumed_at is not None
             or token.revoked_at is not None
-            or token.expires_at <= now
+            or self._as_utc(token.expires_at) <= now
         ):
             raise UnauthorizedError("Token is invalid or expired.")
         return token
+
+    @staticmethod
+    def _as_utc(value: datetime) -> datetime:
+        """Normalize persisted token timestamps using the shared UTC convention."""
+        return as_utc(value)
 
     def _require_email_delivery(self) -> None:
         if not self.email_sender.is_configured:

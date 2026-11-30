@@ -55,12 +55,14 @@ class BaseLLMProvider(ABC):
             if result.generations and result.generations[0]:
                 return result.generations[0][0].text
             return ""
-        except Exception as e:
+        except LLMProviderError:
+            raise
+        except Exception:
             raise LLMProviderError(
-                f"Failed to invoke LLM: {str(e)}",
+                "The AI service could not complete the request. Please try again later.",
                 provider=self.__class__.__name__,
                 details={"model": self.model}
-            ) from e
+            ) from None
 
     async def ainvoke_text(self, messages: list[BaseMessage]) -> str:
         """Async invoke LLM and return text content directly."""
@@ -69,9 +71,11 @@ class BaseLLMProvider(ABC):
             if result.generations and result.generations[0]:
                 return result.generations[0][0].text
             return ""
-        except Exception as e:
+        except LLMProviderError:
+            raise
+        except Exception:
             raise LLMProviderError(
-                f"Failed to invoke LLM: {str(e)}",
+                "The AI service could not complete the request. Please try again later.",
                 provider=self.__class__.__name__,
                 details={"model": self.model}
-            ) from e
+            ) from None

@@ -19,6 +19,9 @@ from app.models.project import Project
 from app.models.team import Team, TeamMembership, TeamInvitation, TeamJoinRequest
 from app.models.opportunity import Opportunity, OpportunityApplication
 from app.models.notification import Notification
+from app.models.student_reminder import StudentReminder
+from app.models.ai_conversation import AIConversation, AIConversationMessage
+from app.models.ai_conversation import AIConversation, AIConversationMessage
 
 from app.models import (
     ai,
@@ -27,6 +30,9 @@ from app.models import (
     evaluation,
     hackathon,
     notification,
+    student_reminder,
+    ai_conversation,
+    ai_conversation,
     opportunity,
     profile,
     progress,
@@ -60,6 +66,11 @@ __all__ = [
     "Opportunity",
     "OpportunityApplication",
     "Notification",
+    "StudentReminder",
+    "AIConversation",
+    "AIConversationMessage",
+    "AIConversation",
+    "AIConversationMessage",
     "Evaluation",
     "ai",
     "audit_log",
@@ -67,6 +78,9 @@ __all__ = [
     "evaluation",
     "hackathon",
     "notification",
+    "student_reminder",
+    "ai_conversation",
+    "ai_conversation",
     "opportunity",
     "profile",
     "progress",

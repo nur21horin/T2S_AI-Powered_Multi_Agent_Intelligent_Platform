@@ -14,6 +14,7 @@ from AI.agents.career_agent import CareerAgent
 from AI.agents.knowledge_agent import KnowledgeAgent
 from AI.agents.profile_skill_agent import ProfileSkillAgent
 from AI.agents.research_agent import ResearchAgent
+from AI.agents.student_agent import StudentAgent
 from AI.agents.task_agent import TaskAgent
 from AI.agents.team_matcing_agent import TeamMatchingAgent
 from AI.exceptions import AgentError, LLMProviderError
@@ -24,6 +25,7 @@ from AI.schemas.orchestrator import (
 from AI.schemas.specialists import (
     CareerRequest, KnowledgeRequest, ResearchRequest, TeamMatchingRequest,
 )
+from AI.schemas.student import StudentRequest
 
 
 class AgentName(str, Enum):
@@ -33,12 +35,13 @@ class AgentName(str, Enum):
     RESEARCH = "ResearchAgent"
     TEAM = "TeamMatchingAgent"
     KNOWLEDGE = "KnowledgeAgent"
+    STUDENT = "StudentAgent"
 
 
 class RoutingPlan(BaseModel):
     """Constrained, structured output from the orchestrator's routing LLM call."""
     model_config = ConfigDict(extra="forbid")
-    agents: list[AgentName] = Field(default_factory=list, max_length=6)
+    agents: list[AgentName] = Field(default_factory=list, max_length=7)
     profile_text: str | None = Field(default=None, max_length=4000)
     career_goal: str | None = Field(default=None, max_length=160)
     research_interest: str | None = Field(default=None, max_length=200)
@@ -58,6 +61,10 @@ class RoutingPlan(BaseModel):
     submission_type: str = Field(default="text", pattern="^(code|text|link|file)$")
     time_spent_hours: float | None = Field(default=None, ge=0, le=10000)
     knowledge_question: str | None = Field(default=None, max_length=2000)
+    student_operation: str = Field(
+        default="tutor",
+        pattern="^(tutor|resources|assignments|schedule|roadmap|progress|next_step|reminder)$",
+    )
 
 
 class SummaryDraft(BaseModel):
@@ -68,14 +75,14 @@ class SummaryDraft(BaseModel):
 class Orchestrator(BaseAgent):
     """Plans a single or multi-agent workflow and returns a typed combined response.
 
-    Inject a request-scoped platform executor for the four platform-backed specialists.
+    Inject a request-scoped platform executor for the platform-backed specialists.
     A complete agent mapping may be supplied instead for application wiring or tests.
     """
 
     agent_name = "Orchestrator"
     agent_description = "Routes user requests to T2S specialist agents and combines their results."
     system_prompt = (
-        "You are the T2S multi-agent orchestrator. Route only to the six available specialists. "
+        "You are the T2S multi-agent orchestrator. Route only to the available specialists. "
         "Use multiple agents when a query has distinct needs. Do not answer the user directly. "
         "Return only JSON matching the provided routing schema. For unrelated or unsupported queries, "
         "return an empty agents list. Extract only information present in the request and context."
@@ -92,8 +99,8 @@ class Orchestrator(BaseAgent):
             r"research area|academic study)\b", re.IGNORECASE,
         ),
         AgentName.TASK: re.compile(
-            r"\b(learning plan|study plan|learn this week|what should i learn|learning goals?|"
-            r"practice exercises?|coding exercises?|learning progress|track my progress|"
+            r"\b(learning plan|study plan|learn this week|learning goals?|practice exercises?|coding exercises?|"
+            r"track my tasks progress|"
             r"progress on my tasks|generate tasks?)\b", re.IGNORECASE,
         ),
         AgentName.PROFILE: re.compile(
@@ -106,8 +113,17 @@ class Orchestrator(BaseAgent):
             r"complementary skills|team matching)\b", re.IGNORECASE,
         ),
         AgentName.KNOWLEDGE: re.compile(
-            r"\b(learning resources?|resources? to learn|tutorials?|documentation|docs|"
+            r"\b(platform documentation|api documentation|tutorials?|documentation|docs|"
             r"useful guides?|learning materials?)\b", re.IGNORECASE,
+        ),
+        AgentName.STUDENT: re.compile(
+            r"\b(explain|teach me|practice questions?|quiz me|generate (?:practice )?questions?|"
+            r"help (?:me )?with|help with my studies|study help|binary search|programming error|debug|"
+            r"free (?:dsa|data structures|algorithms?) courses?|courses? for|learning resources?|"
+            r"what should i learn|what should i do next|learning roadmap|study roadmap|"
+            r"assignments? (?:do i have|this week|upcoming|due)|assignment deadlines?|"
+            r"upcoming classes|classes tomorrow|classes next week|class schedule|remind me|set a reminder|create a reminder|"
+            r"learning progress|my progress|what to study next)\b", re.IGNORECASE,
         ),
     }
     _FOLLOW_UP_PATTERN = re.compile(
@@ -125,6 +141,15 @@ class Orchestrator(BaseAgent):
         r"explain (?:that|it|this) again|already know|you misunderstood|"
         r"not what i meant|you(?:'re| are) wrong|what should i learn after)\b",
         re.IGNORECASE,
+    )
+    _STUDENT_OPERATION_PATTERNS = (
+        ("resources", re.compile(r"\b(course|courses|learning resource|study material)\b", re.I)),
+        ("assignments", re.compile(r"\b(assignment|assignments|task deadline|tasks? due)\b", re.I)),
+        ("schedule", re.compile(r"\b(class schedule|upcoming classes|my classes|class tomorrow)\b", re.I)),
+        ("reminder", re.compile(r"\b(remind me|reminder)\b", re.I)),
+        ("roadmap", re.compile(r"\b(roadmap|learning path)\b", re.I)),
+        ("progress", re.compile(r"\b(my progress|learning progress|progress on)\b", re.I)),
+        ("next_step", re.compile(r"\b(what should i learn|what should i do next|what to study next)\b", re.I)),
     )
     _GREETING_PATTERN = re.compile(
         r"^(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ,]*$",
@@ -168,8 +193,13 @@ class Orchestrator(BaseAgent):
             "ResearchAgent": lambda: ResearchAgent(platform_tools, llm_provider=self.llm),
             "TeamMatchingAgent": lambda: TeamMatchingAgent(platform_tools, llm_provider=self.llm),
             "KnowledgeAgent": lambda: KnowledgeAgent(platform_tools, llm_provider=self.llm),
+            "StudentAgent": lambda: StudentAgent(platform_tools, llm_provider=self.llm) if platform_tools is not None else None,
         }
-        self.agents = {name: supplied.get(name) or defaults[name]() for name in self.AGENT_NAMES}
+        self.agents = {}
+        for name in self.AGENT_NAMES:
+            agent = supplied.get(name) or defaults[name]()
+            if agent is not None:
+                self.agents[name] = agent
 
     def run(self, request: OrchestratorRequest) -> OrchestratorResponse:
         return self._process(request)
@@ -186,7 +216,9 @@ class Orchestrator(BaseAgent):
         if (
             self._CORRECTION_PATTERN.search(request.query)
             or self._CONTEXTUAL_FOLLOW_UP_PATTERN.search(request.query)
-        ) and not self._prior_user_intents(request.conversation):
+        ) and not self._prior_user_intents(request.conversation) and not any(
+            pattern.search(request.query) for pattern in self._INTENT_PATTERNS.values()
+        ):
             return OrchestratorResponse(
                 success=True,
                 response="Sorry I missed the mark. What part should I correct, or what did you mean?",
@@ -215,7 +247,13 @@ class Orchestrator(BaseAgent):
                 "to ResearchAgent. Route learning plans, study goals, practice exercises, and learning progress "
                 "to TaskAgent. Route profile reviews and general skill-gap questions to ProfileSkillAgent. "
                 "Route teammate discovery and complementary project skills to TeamMatchingAgent. Route tutorials, "
-                "documentation, and learning materials to KnowledgeAgent. For example, 'Help me plan my career' "
+                "documentation, and platform learning materials to KnowledgeAgent. Route academic tutoring, "
+                "verified course/resource discovery, the user's own assignments/progress, class schedule questions, "
+                "personalized study roadmaps/next steps, and reminder requests to StudentAgent. StudentAgent can "
+                "report unavailable schedules/reminders and must never claim success without tool evidence. "
+                "Choose student_operation from tutor, resources, assignments, schedule, roadmap, progress, "
+                "next_step, reminder. For example, 'Explain binary search' and 'Find free DSA courses' use "
+                "StudentAgent. For example, 'Help me plan my career' "
                 "and 'How can I become a Data Scientist?' use CareerAgent; 'Find research opportunities' uses "
                 "ResearchAgent; 'Create a weekly learning plan' uses TaskAgent; 'Analyze my skills' uses "
                 "ProfileSkillAgent; 'Help me find teammates' uses TeamMatchingAgent; and 'Find learning resources' "
@@ -260,6 +298,11 @@ class Orchestrator(BaseAgent):
                 response="I couldn't match that request to an available T2S specialist. Try asking about profiles and skills, learning tasks, careers, research, team matching, or platform knowledge.",
                 request_id=request_id,
             )
+
+        if "StudentAgent" in names:
+            inferred_operation = self._infer_student_operation(request.query)
+            if inferred_operation is not None:
+                plan.student_operation = inferred_operation
 
         outcomes: list[AgentOutcome] = []
         for name in names:
@@ -416,7 +459,21 @@ class Orchestrator(BaseAgent):
                 question=question[:2000],
                 context={"conversation": context, "query": request.query},
             ))
+        if name == "StudentAgent":
+            return self.agents[name].assist(StudentRequest(
+                query=request.query,
+                operation=plan.student_operation,
+                conversation=[turn.model_dump() for turn in request.conversation[-12:]],
+                context={"conversation": context},
+            ))
         raise ValueError("Unknown agent route.")
+
+    @classmethod
+    def _infer_student_operation(cls, query: str) -> str | None:
+        for operation, pattern in cls._STUDENT_OPERATION_PATTERNS:
+            if pattern.search(query):
+                return operation
+        return None
 
     def _aggregate(self, query: str, successful: list[AgentOutcome], all_outcomes: list[AgentOutcome]) -> str:
         if not successful:

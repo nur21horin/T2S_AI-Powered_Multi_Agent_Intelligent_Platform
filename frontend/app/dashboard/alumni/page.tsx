@@ -1,11 +1,27 @@
+﻿
+"use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { apiRequest, type Opportunity, type Profile } from "@/lib/api";
+
+type Application = { id: string; opportunity_id: string };
 
 export default function AlumniDashboard() {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [opportunityCount, setOpportunityCount] = useState(0);
+  const [applicationCount, setApplicationCount] = useState(0);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    Promise.all([apiRequest<Profile>("/profiles/me"), apiRequest<Opportunity[]>("/opportunities?limit=100"), apiRequest<Application[]>("/opportunities/applications/me?limit=100")])
+      .then(([currentProfile, opportunities, applications]) => {
+        setProfile(currentProfile); setOpportunityCount(opportunities.length); setApplicationCount(applications.length);
+      }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load alumni workspace."));
+  }, []);
   const stats = [
-    { label: "Mentoring sessions", value: "06" },
-    { label: "Students supported", value: "18" },
-    { label: "Career opportunities", value: "09" },
+    { label: "Mentorship availability", value: profile?.mentorship_available ? "Available" : profile ? "Not available" : "—" },
+    { label: "Published opportunities", value: opportunityCount },
+    { label: "Your applications", value: applicationCount },
   ];
 
   return (
@@ -20,6 +36,7 @@ export default function AlumniDashboard() {
           opportunities.
         </p>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
 
       <section className="grid gap-4 sm:grid-cols-3">
         {stats.map((stat) => (
@@ -40,14 +57,14 @@ export default function AlumniDashboard() {
           <div className="rounded-xl border border-white/5 bg-[#0c1120] p-5">
             <h3 className="font-semibold">Mentor students</h3>
             <p className="mt-2 text-sm text-gray-400">
-              Share practical advice and help students develop their skills.
+              {profile?.mentorship_available ? "Your alumni profile is marked available for mentorship." : "Set mentorship availability in your profile to show that you can mentor."}
             </p>
           </div>
 
           <div className="rounded-xl border border-white/5 bg-[#0c1120] p-5">
             <h3 className="font-semibold">Share opportunities</h3>
             <p className="mt-2 text-sm text-gray-400">
-              Help students discover internships, projects, and career paths.
+              Published opportunities are managed through the platform career service.
             </p>
           </div>
         </div>

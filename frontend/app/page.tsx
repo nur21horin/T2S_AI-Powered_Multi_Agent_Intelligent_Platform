@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 const skills = [
   { icon: "✳", title: "Artificial Intelligence", tag: "AI & ML", color: "violet", level: "High demand" },
@@ -45,9 +46,10 @@ export default function Home() {
             <a className="transition hover:text-white" href="#about">About</a>
           </div>
 
-          <a href="#explore" className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-violet-200">
-            Get started <span aria-hidden="true">↗</span>
-          </a>
+          <div className="flex shrink-0 items-center gap-3">
+            <Link href="/login" className="text-sm font-medium text-slate-300 transition hover:text-white">Log in</Link>
+            <Link href="/register" className="rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-violet-200 sm:px-5">Create account <span aria-hidden="true">↗</span></Link>
+          </div>
         </nav>
       </header>
 

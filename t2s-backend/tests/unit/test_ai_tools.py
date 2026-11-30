@@ -190,3 +190,53 @@ def test_opportunity_matching_does_not_claim_unverified_skills():
         result = AIToolsService(MagicMock(), actor).search_matching_opportunities({"skills": ["Python"]})
     assert result["data"][0]["matching_skills"] == []
     assert "structured skill requirements" in result["explanation"]
+
+
+def test_learning_resource_search_without_credentials_returns_empty_with_reason(monkeypatch):
+    from pydantic import SecretStr
+    from app.core.config import Settings
+
+    monkeypatch.setattr("app.core.config.get_settings", lambda: Settings(tavily_api_key=None))
+    result = AIToolsService(MagicMock(), _user()).search_learning_resources({"query": "free DSA course"})
+    assert result["data"] == []
+    assert "TAVILY_API_KEY is not configured" in result["explanation"]
+
+
+def test_learning_resource_search_returns_only_real_source_urls_and_unknown_cost(monkeypatch):
+    import io
+    from types import SimpleNamespace
+    from pydantic import SecretStr
+    from app.core.config import Settings
+
+    monkeypatch.setattr("app.core.config.get_settings", lambda: Settings(tavily_api_key=SecretStr("test-key")))
+    payload = io.BytesIO(
+        b'{"results":[{"title":"Official DSA course","url":"https://example.edu/dsa",'
+        b'"content":"Course overview","published_date":"2025-01-01"},{"title":"Bad","url":"javascript:bad"}]}'
+    )
+    request_args = {}
+
+    def fake_urlopen(request, timeout):
+        request_args["body"] = request.data
+        request_args["timeout"] = timeout
+        return payload
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    result = AIToolsService(MagicMock(), _user()).search_learning_resources({"query": "free DSA course"})
+    assert result["data"] == [{
+        "title": "Official DSA course", "url": "https://example.edu/dsa",
+        "description": "Course overview", "cost_status": "not_verified", "published_date": "2025-01-01",
+    }]
+    assert "test-key" in request_args["body"].decode()
+    assert request_args["timeout"] == 8
+
+
+def test_learning_reminder_input_requires_explicit_timezone():
+    import pytest
+    from datetime import datetime
+    from pydantic import ValidationError
+    from app.schemas.ai_tools import ReminderCreateInput
+
+    with pytest.raises(ValidationError):
+        ReminderCreateInput(title="Study", remind_at=datetime(2035, 1, 1, 12), timezone="Asia/Dhaka")
+    with pytest.raises(ValidationError):
+        ReminderCreateInput(title="Study", remind_at="2035-01-01T12:00:00+06:00", timezone="Unknown/Place")

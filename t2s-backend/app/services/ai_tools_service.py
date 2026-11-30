@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 import logging
+import json
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 from typing import Any, TypeVar
 from uuid import UUID
 
@@ -15,6 +20,8 @@ from app.models.profile import StudentProfile
 from app.models.room import RoomMembership, TechnicalRoom
 from app.models.skill import Interest, Skill, UserInterest, UserSkill
 from app.models.task import Task
+from app.models.student_reminder import StudentReminder
+from app.models.submission import Submission
 from app.models.user import User
 from app.schemas.ai_tools import (
     CandidateData,
@@ -30,6 +37,7 @@ from app.schemas.ai_tools import (
     ProgressData,
     ResearchQueryInput,
     ResourceQueryInput,
+    ReminderCreateInput,
     StudentProfileData,
     StudentSkillsData,
     TaskData,
@@ -84,6 +92,8 @@ class AIToolsService:
         "get_research_projects": PageInput,
         "retrieve_knowledge_resources": ResourceQueryInput,
         "semantic_search_resources": ResourceQueryInput,
+        "search_learning_resources": ResourceQueryInput,
+        "create_learning_reminder": ReminderCreateInput,
     }
 
     def __init__(self, db: Session, actor: User) -> None:
@@ -131,6 +141,12 @@ class AIToolsService:
         # This is the caller's own profile. Do not include account/authentication fields.
         data = {column.name: getattr(profile, column.name) for column in profile.__table__.columns}
         data.pop("user_id", None)
+        if kind == "student":
+            data = {
+                key: data.get(key)
+                for key in ("department", "academic_year", "semester", "technical_background", "learning_goals")
+                if data.get(key) is not None
+            }
         return _result(StudentProfileData(user_id=self.actor.id, role=self.actor.role.value,
                                           profile_type=kind, profile=data))
 
@@ -165,8 +181,18 @@ class AIToolsService:
         service = TaskService(self.db)
         records = [task for room_id in room_ids for task in service.list_for_room(self.actor, room_id, 100)
                    if task.status == TaskStatus.PUBLISHED]
-        return _result([self._task_data(task) for task in self._slice(records, params)],
-                       "Tasks are associated with rooms; the platform has no individual task-assignment record.")
+        records = self._slice(records, params)
+        submissions = {}
+        if records:
+            rows = self.db.execute(
+                select(Submission.task_id, Submission.status)
+                .where(Submission.user_id == self.actor.id, Submission.task_id.in_([task.id for task in records]))
+                .order_by(Submission.submitted_at.desc())
+            ).all()
+            for task_id, status in rows:
+                submissions.setdefault(task_id, status.value)
+        return _result([self._task_data(task, submissions.get(task.id)) for task in records],
+                       "Tasks are available through the student's active rooms; the platform has no separate assignment table. Submission status is shown where a submission exists.")
 
     def search_matching_tasks(self, arguments: TaskSearchInput | dict[str, Any]) -> dict[str, Any]:
         params = _input(TaskSearchInput, arguments)
@@ -292,6 +318,71 @@ class AIToolsService:
         _input(ResourceQueryInput, arguments)
         return _result([], "Semantic search is unavailable: resource storage, embeddings, and vector index are not implemented.")
 
+    def search_learning_resources(self, arguments: ResourceQueryInput | dict[str, Any]) -> dict[str, Any]:
+        params = _input(ResourceQueryInput, arguments)
+        from app.core.config import get_settings
+
+        configured_key = get_settings().tavily_api_key
+        if configured_key is None or not configured_key.get_secret_value().strip():
+            return _result([], "External learning-resource search is unavailable because TAVILY_API_KEY is not configured.")
+        body = json.dumps({
+            "api_key": configured_key.get_secret_value(),
+            "query": params.query,
+            "search_depth": "basic",
+            "max_results": min(params.limit, 8),
+            "include_answer": False,
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            "https://api.tavily.com/search", data=body,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                payload = json.loads(response.read(1_000_000).decode("utf-8"))
+            results = payload.get("results", []) if isinstance(payload, dict) else []
+            verified = [
+                {"title": row["title"], "url": row["url"], "description": row.get("content", "")[:1200],
+                 "cost_status": "not_verified", "published_date": row.get("published_date")}
+                for row in results if isinstance(row, dict) and isinstance(row.get("title"), str)
+                and isinstance(row.get("url"), str) and row["url"].startswith(("https://", "http://"))
+            ][:params.limit]
+            return _result(verified, "Search results are live source links. Price, enrollment, and course availability were not verified by this search.")
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            logger.info("Learning-resource search unavailable", extra={"provider": "tavily"})
+            return _result([], "External learning-resource search is temporarily unavailable; no resources are being claimed.")
+
+    def create_learning_reminder(self, arguments: ReminderCreateInput | dict[str, Any]) -> dict[str, Any]:
+        params = _input(ReminderCreateInput, arguments)
+        if self.actor.role != UserRole.STUDENT:
+            raise ForbiddenError("Learning reminders are available to students only.")
+        now = datetime.now(UTC)
+        remind_at = params.remind_at.astimezone(UTC)
+        if remind_at <= now:
+            return ToolResult(success=False, error={
+                "code": "invalid_reminder_time", "message": "Reminder time must be in the future."
+            }).model_dump(mode="json")
+        if params.remind_at.utcoffset() != remind_at.astimezone(ZoneInfo(params.timezone)).utcoffset():
+            return ToolResult(success=False, error={
+                "code": "timezone_mismatch",
+                "message": "The provided UTC offset does not match the selected timezone at that date and time.",
+            }).model_dump(mode="json")
+        if params.task_id is not None:
+            task = TaskService(self.db).get(self.actor, params.task_id)
+            if task.status != TaskStatus.PUBLISHED:
+                raise NotFoundError("Task not found.")
+        reminder = StudentReminder(
+            user_id=self.actor.id, task_id=params.task_id, title=params.title,
+            remind_at=remind_at, timezone=params.timezone, status="PENDING",
+        )
+        self.db.add(reminder)
+        self.db.commit()
+        self.db.refresh(reminder)
+        return _result({
+            "id": reminder.id, "title": reminder.title, "remind_at": reminder.remind_at,
+            "timezone": reminder.timezone, "status": reminder.status,
+        }, "Reminder saved. It will appear as an in-app notification when due.")
+
     def _visible_room_ids(self, room_id: UUID | None, memberships_only: bool = False) -> list[UUID]:
         if room_id is not None:
             if memberships_only:
@@ -315,9 +406,10 @@ class AIToolsService:
         return list(self.db.scalars(query.distinct().order_by(TechnicalRoom.id).limit(self.MAX_DISCOVERY_ROOMS)))
 
     @staticmethod
-    def _task_data(task: Task) -> TaskData:
+    def _task_data(task: Task, submission_status: str | None = None) -> TaskData:
         return TaskData(id=task.id, room_id=task.room_id, title=task.title, description=task.description,
-                        difficulty=task.difficulty, status=task.status, starts_at=task.starts_at, due_at=task.due_at)
+                        difficulty=task.difficulty, status=task.status, starts_at=task.starts_at, due_at=task.due_at,
+                        submission_status=submission_status)
 
     @staticmethod
     def _opportunity_data(item: Opportunity, skills: list[str] | None = None) -> OpportunityData:

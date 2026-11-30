@@ -1,0 +1,299 @@
+export type ConversationTurn = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export type AIAgentResult = {
+  agent: string;
+  success: boolean;
+  result: unknown;
+  error: string | null;
+};
+
+export type AIChatResponse = {
+  success: boolean;
+  answer: string;
+  selected_agents: string[];
+  agent_results: AIAgentResult[];
+  request_id: string;
+  conversation_id: string | null;
+};
+
+export type AIConversationHistory = {
+  conversation_id: string;
+  messages: ConversationTurn[];
+};
+
+export type User = { id: string; email: string; full_name: string; role: string; is_verified: boolean };
+export type NamedItem = { id: string; name: string };
+export type Profile = {
+  id: string; user_id: string; profile_type: string; department?: string | null;
+  academic_year?: number | null; semester?: string | null; technical_background?: string | null;
+  bio?: string | null; learning_goals?: string | null; skills_discoverable?: boolean | null;
+  designation?: string | null; introduction?: string | null; areas_of_expertise?: string | null;
+  research_interests?: string | null; mentorship_interests?: string | null; graduation_year?: number | null;
+  graduation_program?: string | null; professional_background?: string | null;
+  current_professional_field?: string | null; job_title?: string | null; company?: string | null;
+  mentorship_available?: boolean | null;
+};
+export type Room = { id: string; owner_id: string; name: string; slug: string; description: string | null; topic: string | null; visibility: string; is_archived: boolean };
+export type Task = { id: string; room_id: string; creator_id: string; title: string; description: string | null; instructions: string | null; difficulty: string; status: string; starts_at: string | null; due_at: string | null; max_score: number; allow_resubmission: boolean; max_attempts: number | null };
+export type Progress = { user_id: string; room_id: string | null; total_tasks: number; completed_tasks: number; pending_tasks: number; awaiting_review: number; evaluated_tasks: number; average_score: number | null; total_earned_score: number; total_possible_score: number; completion_percentage: number };
+export type Project = { id: string; owner_id: string; team_id: string | null; title: string; description: string | null; objectives: string | null; project_type: string | null; visibility: string; status: string };
+export type Team = { id: string; owner_id: string; name: string; description: string | null; visibility: string; status: string };
+export type Opportunity = { id: string; owner_id: string; title: string; description: string; opportunity_type: string; organization: string; location: string | null; application_url: string | null; deadline: string | null; status: string };
+
+type AuthResponse = {
+  access_token: string;
+  csrf_token: string;
+};
+
+export type DemoRole = "student" | "teacher" | "alumni";
+
+type ApiErrorBody = {
+  error?: { message?: string; details?: unknown };
+  detail?: string;
+  message?: string;
+};
+
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1"
+).replace(/\/$/, "");
+const ACCESS_TOKEN_KEY = "t2s_access_token";
+const CSRF_TOKEN_KEY = "t2s_csrf_token";
+let refreshInFlight: Promise<string> | null = null;
+const emailVerificationRequests = new Map<string, Promise<void>>();
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function responseError(response: Response): Promise<ApiError> {
+  let message = `Request failed (${response.status}).`;
+  try {
+    const body = (await response.json()) as ApiErrorBody;
+    message = body.error?.message ?? body.detail ?? body.message ?? message;
+    return new ApiError(message, response.status, body.error?.details);
+  } catch {
+    // Keep the status-based message for non-JSON responses.
+  }
+  return new ApiError(message, response.status);
+}
+
+async function readAuthResponse(response: Response): Promise<AuthResponse> {
+  if (!response.ok) throw await responseError(response);
+  return (await response.json()) as AuthResponse;
+}
+
+function saveAuth(auth: AuthResponse) {
+  window.sessionStorage.setItem(ACCESS_TOKEN_KEY, auth.access_token);
+  window.sessionStorage.setItem(CSRF_TOKEN_KEY, auth.csrf_token);
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  saveAuth(await readAuthResponse(response));
+}
+
+export async function loginWithDemoAccount(role: DemoRole): Promise<void> {
+  const response = await fetch("/api/demo-login", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+  saveAuth(await readAuthResponse(response));
+}
+
+export async function registerAccount(email: string, fullName: string, password: string): Promise<User> {
+  const response = await fetch(`${API_BASE_URL}/auth/register`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, full_name: fullName, password }) });
+  if (!response.ok) throw await responseError(response);
+  return await response.json() as User;
+}
+
+export async function verifyEmail(token: string): Promise<void> {
+  const existingRequest = emailVerificationRequests.get(token);
+  if (existingRequest) return existingRequest;
+  const request = (async () => {
+    const response = await fetch(`${API_BASE_URL}/auth/email/verify`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (!response.ok) throw await responseError(response);
+  })();
+  // Keep both outcomes for this browser page lifetime. Strict Mode effect
+  // replay and remounts must observe the same request/result for a one-time token.
+  emailVerificationRequests.set(token, request);
+  return request;
+}
+
+export function hasAccessToken(): boolean {
+  return Boolean(window.sessionStorage.getItem(ACCESS_TOKEN_KEY));
+}
+
+function getAccessToken(): string | null {
+  return window.sessionStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+async function performAccessTokenRefresh(): Promise<string> {
+  let csrfToken = window.sessionStorage.getItem(CSRF_TOKEN_KEY);
+  if (!csrfToken) {
+    const csrfResponse = await fetch(`${API_BASE_URL}/auth/csrf`, {
+      credentials: "include",
+    });
+    if (!csrfResponse.ok) {
+      throw await responseError(csrfResponse);
+    }
+    const body = (await csrfResponse.json()) as { csrf_token: string };
+    csrfToken = body.csrf_token;
+    window.sessionStorage.setItem(CSRF_TOKEN_KEY, csrfToken);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "X-CSRF-Token": csrfToken },
+  });
+  const auth = await readAuthResponse(response);
+  saveAuth(auth);
+  return auth.access_token;
+}
+
+function expireSession(): void {
+  clearAuthTokens();
+  if (window.location.pathname !== "/login") {
+    window.location.replace("/login");
+  }
+}
+
+function refreshAccessToken(): Promise<string> {
+  if (!refreshInFlight) {
+    refreshInFlight = performAccessTokenRefresh()
+      .catch((error: unknown) => {
+        expireSession();
+        throw error;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+async function tokenAfterUnauthorized(rejectedToken: string): Promise<string> {
+  // Another request may already have completed the shared refresh while this
+  // request's 401 was in flight. Reuse that newer token instead of rotating again.
+  const currentToken = getAccessToken();
+  if (currentToken && currentToken !== rejectedToken) return currentToken;
+  return refreshAccessToken();
+}
+
+export async function sendAIChat(
+  message: string,
+  conversationContext: ConversationTurn[],
+  conversationId: string | null = null,
+): Promise<AIChatResponse> {
+  let accessToken = getAccessToken();
+  if (!accessToken) {
+    throw new ApiError("Please sign in to use T2S AI chat.", 401);
+  }
+
+  const send = (token: string) =>
+    fetch(`${API_BASE_URL}/ai/chat`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        message,
+        conversation_context: conversationContext,
+        conversation_id: conversationId,
+      }),
+    });
+
+  let response = await send(accessToken);
+  if (response.status === 401) {
+    try {
+      accessToken = await tokenAfterUnauthorized(accessToken);
+    } catch {
+      throw new ApiError("Your session expired. Please sign in again.", 401);
+    }
+    response = await send(accessToken);
+  }
+  if (!response.ok) {
+    const error = await responseError(response);
+    if (response.status === 401) expireSession();
+    throw error;
+  }
+  return (await response.json()) as AIChatResponse;
+}
+
+export async function getAIConversation(conversationId: string): Promise<AIConversationHistory> {
+  return apiRequest<AIConversationHistory>(`/ai/conversations/${conversationId}`);
+}
+
+function clearAuthTokens(): void {
+  window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  window.sessionStorage.removeItem(CSRF_TOKEN_KEY);
+  window.sessionStorage.removeItem("t2s_ai_conversation_id");
+}
+
+export async function logout(): Promise<void> {
+  try {
+    let csrfToken = window.sessionStorage.getItem(CSRF_TOKEN_KEY);
+    if (!csrfToken) {
+      const response = await fetch(`${API_BASE_URL}/auth/csrf`, { credentials: "include" });
+      if (response.ok) {
+        csrfToken = ((await response.json()) as { csrf_token: string }).csrf_token;
+      }
+    }
+    if (csrfToken) {
+      await apiRequest("/auth/logout", { method: "POST", headers: { "X-CSRF-Token": csrfToken } });
+    }
+  } finally {
+    clearAuthTokens();
+  }
+}
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let token = getAccessToken();
+  if (!token) throw new ApiError("Please sign in to continue.", 401);
+  const send = (accessToken: string) => fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  let response = await send(token);
+  if (response.status === 401) {
+    try { token = await tokenAfterUnauthorized(token); }
+    catch { throw new ApiError("Your session expired. Please sign in again.", 401); }
+    response = await send(token);
+  }
+  if (!response.ok) {
+    const error = await responseError(response);
+    if (response.status === 401) expireSession();
+    throw error;
+  }
+  if (response.status === 204) return undefined as T;
+  return await response.json() as T;
+}

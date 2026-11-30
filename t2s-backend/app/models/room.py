@@ -61,6 +61,6 @@ class MembershipRequest(TimestampMixin, Base):
     reviewer: Mapped["User | None"] = relationship("User", foreign_keys=[reviewed_by])
     __table_args__ = (
         Index("ix_membership_requests_pending_unique", "room_id", "user_id", unique=True,
-              postgresql_where=text("status = 'PENDING'")),
+              postgresql_where=text("status = 'PENDING'"), sqlite_where=text("status = 'PENDING'")),
         Index("ix_membership_requests_room_status", "room_id", "status"),
     )

@@ -1,93 +1,42 @@
 
 "use client";
 
-import { useState } from "react";
-
-const rooms = [
-  {
-    id: 1,
-    name: "Artificial Intelligence",
-    category: "AI & ML",
-    description:
-      "Explore artificial intelligence concepts, intelligent systems and practical AI applications.",
-    teacher: "AI Faculty",
-    members: 45,
-    level: "Intermediate",
-    color: "violet",
-  },
-  {
-    id: 2,
-    name: "Machine Learning",
-    category: "AI & ML",
-    description:
-      "Learn machine learning algorithms, model development and real-world data applications.",
-    teacher: "ML Faculty",
-    members: 38,
-    level: "Intermediate",
-    color: "cyan",
-  },
-  {
-    id: 3,
-    name: "Web Development",
-    category: "Development",
-    description:
-      "Build modern websites using HTML, CSS, JavaScript and modern frontend frameworks.",
-    teacher: "Web Faculty",
-    members: 62,
-    level: "Beginner",
-    color: "blue",
-  },
-  {
-    id: 4,
-    name: "Competitive Programming",
-    category: "Programming",
-    description:
-      "Practice problem solving, data structures and algorithms through coding challenges.",
-    teacher: "CP Faculty",
-    members: 51,
-    level: "Advanced",
-    color: "orange",
-  },
-  {
-    id: 5,
-    name: "Data Science",
-    category: "Data",
-    description:
-      "Explore data analysis, visualization, statistics and predictive modeling.",
-    teacher: "Data Faculty",
-    members: 29,
-    level: "Beginner",
-    color: "green",
-  },
-  {
-    id: 6,
-    name: "Cybersecurity",
-    category: "Security",
-    description:
-      "Understand cybersecurity principles, network security and secure software practices.",
-    teacher: "Security Faculty",
-    members: 34,
-    level: "Intermediate",
-    color: "red",
-  },
-];
+import { useEffect, useState } from "react";
+import { apiRequest, type Room } from "@/lib/api";
 
 export default function RoomsPage() {
   const [search, setSearch] = useState("");
-  const [requests, setRequests] = useState<number[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [joined, setJoined] = useState<string[]>([]);
+  const [requests, setRequests] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    Promise.all([
+      apiRequest<Room[]>("/rooms"), apiRequest<Room[]>("/rooms/joined"),
+      apiRequest<{ room_id: string; status: string }[]>("/rooms/join-requests/mine"),
+    ]).then(([available, members, mine]) => {
+      setRooms(available.filter((room) => !room.is_archived));
+      setJoined(members.map((room) => room.id));
+      setRequests(mine.filter((request) => request.status === "PENDING").map((request) => request.room_id));
+    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load rooms."));
+  }, []);
 
   const filteredRooms = rooms.filter((room) =>
-    `${room.name} ${room.category} ${room.description}`
+    `${room.name} ${room.topic ?? ""} ${room.description ?? ""}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
 
-  function toggleRequest(id: number) {
-    setRequests((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id]
-    );
+  async function toggleRequest(id: string) {
+    try {
+      await apiRequest(`/rooms/${id}/join-requests`, { method: "POST" });
+      setRequests((previous) => [...previous, id]);
+      setNotice("Your room join request was submitted.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit join request.");
+    }
   }
 
   return (
@@ -108,6 +57,8 @@ export default function RoomsPage() {
           practical skills and collaborate with other students.
         </p>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
 
       {/* Statistics */}
       <section className="grid gap-4 sm:grid-cols-3">
@@ -120,9 +71,9 @@ export default function RoomsPage() {
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
-          <p className="text-sm text-gray-400">Total Members</p>
+          <p className="text-sm text-gray-400">Rooms Joined</p>
           <h2 className="mt-3 text-3xl font-bold">
-            {rooms.reduce((total, room) => total + room.members, 0)}
+            {joined.length.toString().padStart(2, "0")}
           </h2>
         </div>
 
@@ -177,6 +128,7 @@ export default function RoomsPage() {
           {filteredRooms.map((room) => {
 
             const requested = requests.includes(room.id);
+            const isJoined = joined.includes(room.id);
 
             return (
               <div
@@ -187,11 +139,11 @@ export default function RoomsPage() {
                 <div className="flex items-center justify-between">
 
                   <span className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-300">
-                    {room.category}
+                      {room.topic || "Technical room"}
                   </span>
 
                   <span className="text-xs text-gray-400">
-                    {room.level}
+                    {room.visibility}
                   </span>
 
                 </div>
@@ -207,16 +159,16 @@ export default function RoomsPage() {
                 <div className="mt-5 space-y-2 border-t border-white/10 pt-4">
 
                   <div className="flex justify-between text-xs">
-                    <span className="text-gray-500">Instructor</span>
+                    <span className="text-gray-500">Room slug</span>
                     <span className="text-gray-300">
-                      {room.teacher}
+                      {room.slug}
                     </span>
                   </div>
 
                   <div className="flex justify-between text-xs">
-                    <span className="text-gray-500">Members</span>
+                    <span className="text-gray-500">Membership</span>
                     <span className="text-gray-300">
-                      {room.members} students
+                      {isJoined ? "Joined" : "Not joined"}
                     </span>
                   </div>
 
@@ -224,14 +176,15 @@ export default function RoomsPage() {
 
                 <button
                   type="button"
-                  onClick={() => toggleRequest(room.id)}
+                  onClick={() => void toggleRequest(room.id)}
+                  disabled={requested || isJoined}
                   className={`mt-5 w-full rounded-xl px-4 py-3 text-sm font-medium transition ${
                     requested
                       ? "border border-green-400/30 bg-green-400/10 text-green-300"
                       : "bg-violet-500 text-white hover:bg-violet-600"
                   }`}
                 >
-                  {requested ? "Request Sent ✓" : "Request to Join →"}
+                  {isJoined ? "Joined ✓" : requested ? "Request Sent ✓" : "Request to Join →"}
                 </button>
 
               </div>

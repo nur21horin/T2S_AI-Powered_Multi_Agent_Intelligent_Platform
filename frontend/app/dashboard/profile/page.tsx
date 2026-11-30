@@ -1,70 +1,69 @@
-
+﻿
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiRequest, type NamedItem, type Profile, type User } from "@/lib/api";
 
 export default function ProfilePage() {
-  const [name, setName] = useState("Student Name");
-  const [email, setEmail] = useState("student@example.com");
-  const [university, setUniversity] = useState(
-    "Daffodil International University"
-  );
-  const [department, setDepartment] = useState("Software Engineering");
-  const [semester, setSemester] = useState("4th Semester");
-  const [bio, setBio] = useState(
-    "I am a Software Engineering student interested in programming, technology and research."
-  );
-
-  const [skills, setSkills] = useState([
-    "Java",
-    "HTML",
-    "CSS",
-    "JavaScript",
-  ]);
-
-  const [interests, setInterests] = useState([
-    "Artificial Intelligence",
-    "Web Development",
-  ]);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [department, setDepartment] = useState("");
+  const [semester, setSemester] = useState("");
+  const [bio, setBio] = useState("");
+  const [skills, setSkills] = useState<NamedItem[]>([]);
+  const [interests, setInterests] = useState<NamedItem[]>([]);
 
   const [newSkill, setNewSkill] = useState("");
   const [newInterest, setNewInterest] = useState("");
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    Promise.all([apiRequest<User>("/auth/me"), apiRequest<Profile>("/profiles/me")])
+      .then(([currentUser, currentProfile]) => {
+        setUser(currentUser); setProfile(currentProfile);
+        setDepartment(currentProfile.department ?? "");
+        setSemester(currentProfile.semester ?? "");
+        setBio(currentProfile.bio ?? currentProfile.introduction ?? "");
+      })
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load your profile."));
+  }, []);
 
   function addSkill() {
     const value = newSkill.trim();
 
-    if (value && !skills.includes(value)) {
-      setSkills((previous) => [...previous, value]);
+    if (value && !skills.some((item) => item.name.toLowerCase() === value.toLowerCase())) {
+      apiRequest<NamedItem[]>("/profiles/me/skills", { method: "PUT", body: JSON.stringify({ names: [value] }) })
+        .then((items) => { setSkills((previous) => [...previous, ...items.filter((item) => !previous.some((saved) => saved.id === item.id))]); setMessage("Skill saved. Existing skills are not returned by the backend."); setError(""); })
+        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not save skill."));
       setNewSkill("");
     }
   }
 
-  function removeSkill(skill: string) {
-    setSkills((previous) =>
-      previous.filter((item) => item !== skill)
-    );
+  async function removeSkill(skill: NamedItem) {
+    try { await apiRequest(`/profiles/me/skills/${skill.id}`, { method: "DELETE" }); setSkills((previous) => previous.filter((item) => item.id !== skill.id)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove skill."); }
   }
 
   function addInterest() {
     const value = newInterest.trim();
 
-    if (value && !interests.includes(value)) {
-      setInterests((previous) => [...previous, value]);
+    if (value && !interests.some((item) => item.name.toLowerCase() === value.toLowerCase())) {
+      apiRequest<NamedItem[]>("/profiles/me/interests", { method: "PUT", body: JSON.stringify({ names: [value] }) })
+        .then((items) => { setInterests((previous) => [...previous, ...items.filter((item) => !previous.some((saved) => saved.id === item.id))]); setMessage("Interest saved. Existing interests are not returned by the backend."); setError(""); })
+        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not save interest."));
       setNewInterest("");
     }
   }
 
-  function removeInterest(interest: string) {
-    setInterests((previous) =>
-      previous.filter((item) => item !== interest)
-    );
+  async function removeInterest(interest: NamedItem) {
+    try { await apiRequest(`/profiles/me/interests/${interest.id}`, { method: "DELETE" }); setInterests((previous) => previous.filter((item) => item.id !== interest.id)); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove interest."); }
   }
 
   const completedFields = [
-    name,
-    email,
-    university,
+    user?.full_name ?? "",
+    user?.email ?? "",
     department,
     semester,
     bio,
@@ -78,8 +77,14 @@ export default function ProfilePage() {
       100
   );
 
-  function saveProfile() {
-    setMessage("Profile changes saved in this session!");
+  async function saveProfile() {
+    if (!profile) return;
+    const payload = profile.profile_type === "student" ? { department, semester, bio }
+      : profile.profile_type === "teacher" ? { department, introduction: bio } : { bio };
+    try {
+      const updated = await apiRequest<Profile>("/profiles/me", { method: "PUT", body: JSON.stringify(payload) });
+      setProfile(updated); setMessage("Profile changes saved."); setError("");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save profile."); }
   }
 
   return (
@@ -87,9 +92,7 @@ export default function ProfilePage() {
 
       {/* Page Heading */}
       <section>
-        <p className="text-sm font-medium text-cyan-300">
-          STUDENT ACCOUNT
-        </p>
+        <p className="text-sm font-medium text-cyan-300">{profile?.profile_type?.toUpperCase() ?? "ACCOUNT"} PROFILE</p>
 
         <h1 className="mt-2 text-3xl font-bold">
           My Profile
@@ -100,26 +103,27 @@ export default function ProfilePage() {
           academic interests.
         </p>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
 
       {/* Profile Overview */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
 
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-violet-500/20 text-3xl font-bold text-violet-300">
-            {name.trim().charAt(0).toUpperCase() || "S"}
+            {user?.full_name.trim().charAt(0).toUpperCase() || "T"}
           </div>
 
           <div className="min-w-0 flex-1">
             <h2 className="text-2xl font-semibold">
-              {name || "Student Name"}
+              {user?.full_name || "Loading profile…"}
             </h2>
 
             <p className="mt-2 text-sm text-gray-400">
-              {department} · {university}
+              {department || "Department not set"} · University information is not available in this profile API
             </p>
 
             <p className="mt-1 text-sm text-cyan-300">
-              {semester}
+              {semester || user?.role}
             </p>
           </div>
 
@@ -162,10 +166,9 @@ export default function ProfilePage() {
             </label>
 
             <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
-              placeholder="Enter your name"
+              value={user?.full_name ?? ""}
+              readOnly
+              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-gray-400 outline-none"
             />
           </div>
 
@@ -176,10 +179,9 @@ export default function ProfilePage() {
 
             <input
               type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
-              placeholder="Enter your email"
+              value={user?.email ?? ""}
+              readOnly
+              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-gray-400 outline-none"
             />
           </div>
 
@@ -189,9 +191,9 @@ export default function ProfilePage() {
             </label>
 
             <input
-              value={university}
-              onChange={(event) => setUniversity(event.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+              value="Not provided by this backend"
+              readOnly
+              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-gray-500 outline-none"
             />
           </div>
 
@@ -270,17 +272,17 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-5 flex flex-wrap gap-3">
-          {skills.map((skill) => (
+            {skills.map((skill) => (
             <span
-              key={skill}
+              key={skill.id}
               className="flex items-center gap-2 rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-sm text-cyan-300"
             >
-              {skill}
+              {skill.name}
 
               <button
                 type="button"
-                onClick={() => removeSkill(skill)}
-                aria-label={`Remove ${skill}`}
+                onClick={() => void removeSkill(skill)}
+                aria-label={`Remove ${skill.name}`}
                 className="text-gray-400 hover:text-red-400"
               >
                 ×
@@ -324,17 +326,17 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-5 flex flex-wrap gap-3">
-          {interests.map((interest) => (
+            {interests.map((interest) => (
             <span
-              key={interest}
+              key={interest.id}
               className="flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-sm text-violet-300"
             >
-              {interest}
+              {interest.name}
 
               <button
                 type="button"
-                onClick={() => removeInterest(interest)}
-                aria-label={`Remove ${interest}`}
+                onClick={() => void removeInterest(interest)}
+                aria-label={`Remove ${interest.name}`}
                 className="text-gray-400 hover:text-red-400"
               >
                 ×
@@ -349,7 +351,8 @@ export default function ProfilePage() {
         <button
           type="button"
           onClick={saveProfile}
-          className="rounded-xl bg-cyan-500 px-8 py-3 font-semibold text-white transition hover:bg-cyan-600"
+          disabled={!profile}
+          className="rounded-xl bg-cyan-500 px-8 py-3 font-semibold text-white transition hover:bg-cyan-600 disabled:opacity-50"
         >
           Save Changes
         </button>
@@ -359,6 +362,7 @@ export default function ProfilePage() {
             {message}
           </p>
         )}
+        {!skills.length && <p className="text-xs text-gray-500">Saved skills and interests cannot be loaded when this page opens because the API has no list retrieval endpoint.</p>}
       </section>
 
     </div>

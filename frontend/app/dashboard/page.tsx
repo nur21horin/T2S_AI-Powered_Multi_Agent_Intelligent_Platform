@@ -1,30 +1,41 @@
+﻿
+"use client";
 
-const stats = [
-  { label: "Skills in progress", value: "06", note: "Demo data" },
-  { label: "Tasks completed", value: "12", note: "Across your workspace" },
-  { label: "Learning progress", value: "68%", note: "Example progress" },
-  { label: "Research projects", value: "02", note: "Sample projects" },
-];
-
-const activities = [
-  {
-    title: "Complete your profile",
-    category: "PROFILE",
-    status: "Recommended",
-  },
-  {
-    title: "Explore a technical room",
-    category: "COLLABORATION",
-    status: "Ready to explore",
-  },
-  {
-    title: "Review learning resources",
-    category: "KNOWLEDGE HUB",
-    status: "Recommended",
-  },
-];
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { apiRequest, type Progress, type Profile, type Project, type Opportunity, type User } from "@/lib/api";
 
 export default function DashboardPage() {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [projectCount, setProjectCount] = useState(0);
+  const [opportunityCount, setOpportunityCount] = useState(0);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    Promise.all([
+      apiRequest<User>("/auth/me"), apiRequest<Profile>("/profiles/me"), apiRequest<Progress>("/progress/me"),
+      apiRequest<Project[]>("/projects?limit=100"), apiRequest<Opportunity[]>("/opportunities?limit=100"),
+    ]).then(([currentUser, currentProfile, currentProgress, projects, opportunities]) => {
+      setUser(currentUser); setProfile(currentProfile); setProgress(currentProgress);
+      setProjectCount(projects.length); setOpportunityCount(opportunities.length);
+    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load dashboard data."));
+  }, []);
+
+  const stats = [
+    { label: "Tasks Completed", value: progress?.completed_tasks ?? "—", note: "From your progress service" },
+    { label: "Task Progress", value: progress ? `${progress.completion_percentage}%` : "—", note: `${progress?.total_tasks ?? 0} tasks tracked` },
+    { label: "Visible Projects", value: projectCount, note: "Available to your account" },
+    { label: "Published Opportunities", value: opportunityCount, note: "From the opportunity service" },
+  ];
+
+  const activities = [
+    { title: "Complete your profile", category: "PROFILE", status: profile?.bio || profile?.introduction ? "Profile has an introduction" : "Add your introduction", href: "/dashboard/profile" },
+    { title: "Explore a technical room", category: "COLLABORATION", status: "Browse rooms available to your account", href: "/dashboard/rooms" },
+    { title: "Review learning resources", category: "KNOWLEDGE HUB", status: "Resource catalog unavailable", href: "/dashboard/knowledge" },
+  ];
+
   return (
     <div className="space-y-8">
       <section>
@@ -32,13 +43,14 @@ export default function DashboardPage() {
           YOUR T2S WORKSPACE
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
-          Welcome to your dashboard.
+          {user ? `Welcome, ${user.full_name}.` : "Welcome to your dashboard."}
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-gray-400 md:text-base">
           Your space to develop skills, collaborate on projects, explore
           research, and prepare for your career.
         </p>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
@@ -69,7 +81,7 @@ export default function DashboardPage() {
 
           <div className="mt-6 space-y-3">
             {activities.map((activity, index) => (
-              <div
+              <Link href={activity.href}
                 key={activity.title}
                 className="flex items-center gap-4 rounded-xl border border-white/5 bg-[#0c1120] p-4"
               >
@@ -85,7 +97,7 @@ export default function DashboardPage() {
                 <span className="hidden text-xs text-gray-400 sm:block">
                   {activity.status}
                 </span>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
@@ -104,8 +116,7 @@ export default function DashboardPage() {
           <div className="mt-6 rounded-xl border border-white/10 bg-black/10 p-4">
             <p className="text-sm font-medium">Platform preview</p>
             <p className="mt-2 text-xs leading-5 text-gray-400">
-              The numbers and activities on this page are placeholders.
-              We will connect them to real user data later.
+              Metrics above are loaded from your authenticated profile, progress, project, and opportunity APIs. Skill lists and course analytics are not exposed by the backend.
             </p>
           </div>
         </div>

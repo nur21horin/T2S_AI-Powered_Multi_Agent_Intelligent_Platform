@@ -50,6 +50,18 @@ def test_valid_hackathon_lifecycle_transitions(monkeypatch):
     assert hackathon.status == HackathonStatus.ARCHIVED
 
 
+def test_hackathon_open_transition_accepts_sqlite_naive_utc_dates(monkeypatch):
+    monkeypatch.setattr(hackathon_service_module, "record_privileged_action", Mock())
+    service, actor, hackathon = _service(HackathonStatus.PUBLISHED)
+    hackathon.registration_start_at = hackathon.registration_start_at.replace(tzinfo=None)
+    hackathon.registration_end_at = hackathon.registration_end_at.replace(tzinfo=None)
+    hackathon.start_at = hackathon.start_at.replace(tzinfo=None)
+
+    service.transition(actor, hackathon.id, HackathonStatus.OPEN)
+
+    assert hackathon.status == HackathonStatus.OPEN
+
+
 @pytest.mark.parametrize(
     ("source", "target"),
     (

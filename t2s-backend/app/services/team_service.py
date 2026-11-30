@@ -14,6 +14,7 @@ from app.models.hackathon_submission import HackathonSubmission
 from app.models.user import User
 from app.schemas.team import TeamCreate, TeamUpdate
 from app.services.audit_service import record_privileged_action
+from app.utils.datetime import as_utc, utc_now
 from app.utils.pagination import Pagination
 
 
@@ -112,7 +113,7 @@ class TeamService:
             raise NotFoundError("User not found.")
         if invitee_id == team.owner_id or self._active_member(invitee_id, team_id):
             raise ConflictError("The user is already a team member.")
-        invitation = TeamInvitation(team_id=team_id, invitee_id=invitee_id, inviter_id=actor.id, expires_at=datetime.now(UTC) + timedelta(days=7))
+        invitation = TeamInvitation(team_id=team_id, invitee_id=invitee_id, inviter_id=actor.id, expires_at=utc_now() + timedelta(days=7))
         self.db.add(invitation)
         try:
             self.db.commit(); self.db.refresh(invitation)
@@ -126,8 +127,8 @@ class TeamService:
             raise NotFoundError("Invitation not found.")
         if invitation.status != InvitationStatus.PENDING:
             raise ConflictError("Invitation is no longer pending.")
-        now = datetime.now(UTC)
-        if invitation.expires_at <= now:
+        now = utc_now()
+        if as_utc(invitation.expires_at) <= now:
             invitation.status = InvitationStatus.EXPIRED
             self.db.commit()
             raise ConflictError("Invitation has expired.")

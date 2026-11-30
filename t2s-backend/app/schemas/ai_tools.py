@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.enums import OpportunityType, TaskDifficulty, TaskStatus
 from app.schemas.progress import ProgressRead
@@ -118,6 +119,36 @@ class ResourceQueryInput(PageInput):
         return value.strip()
 
 
+class ReminderCreateInput(ToolInput):
+    title: str = Field(min_length=1, max_length=120)
+    remind_at: datetime
+    timezone: str = Field(min_length=1, max_length=64)
+    task_id: UUID | None = None
+
+    @field_validator("title")
+    @classmethod
+    def trim_title(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must contain non-whitespace characters")
+        return value.strip()
+
+    @field_validator("remind_at")
+    @classmethod
+    def require_aware_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("remind_at must include an explicit UTC offset")
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("timezone must be a valid IANA timezone") from None
+        return value
+
+
 class ToolError(BaseModel):
     code: str
     message: str
@@ -158,6 +189,7 @@ class TaskData(BaseModel):
     status: TaskStatus
     starts_at: datetime | None = None
     due_at: datetime | None = None
+    submission_status: str | None = None
 
 
 class OpportunityData(BaseModel):

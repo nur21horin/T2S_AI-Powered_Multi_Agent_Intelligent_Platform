@@ -1,10 +1,13 @@
 from email.message import EmailMessage
+import logging
 from typing import Protocol
 from urllib.parse import urlencode
 import smtplib
 
 from app.core.config import Settings
 from app.core.exceptions import ServiceUnavailableError
+
+logger = logging.getLogger(__name__)
 
 
 class EmailSender(Protocol):
@@ -72,3 +75,30 @@ class SMTPEmailService:
                 smtp.send_message(message)
         except (OSError, smtplib.SMTPException):
             raise ServiceUnavailableError("Email delivery is unavailable.") from None
+
+
+class DevelopmentEmailService:
+    """Local-only mail outbox: deliver real verification links to the backend console."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.verification_tokens: dict[str, str] = {}
+        self.password_reset_tokens: dict[str, str] = {}
+
+    @property
+    def is_configured(self) -> bool:
+        return not self.settings.is_production and bool(self.settings.frontend_base_url)
+
+    def send_verification(self, email: str, token: str) -> None:
+        self.verification_tokens[email] = token
+        self._deliver(email, "Verify your T2S account", "/auth/verify-email", token)
+
+    def send_password_reset(self, email: str, token: str) -> None:
+        self.password_reset_tokens[email] = token
+        self._deliver(email, "Reset your T2S password", "/auth/reset-password", token)
+
+    def _deliver(self, email: str, subject: str, path: str, token: str) -> None:
+        if not self.is_configured:
+            raise ServiceUnavailableError("Local email delivery is not configured.")
+        link = f"{self.settings.frontend_base_url.rstrip('/')}{path}?{urlencode({'token': token})}"
+        logger.info("Development email outbox: to=%s subject=%s link=%s", email, subject, link)

@@ -47,8 +47,8 @@ class KnowledgeRequest(BaseRequest):
 
 class CareerOpportunity(StrictModel):
     opportunity_id: UUID
-    relevance: float = Field(ge=0, le=1)
-    rationale: str = Field(min_length=1, max_length=500)
+    relevance: float | None = Field(default=None, ge=0, le=1)
+    rationale: str = Field(default="", max_length=500)
 
 
 class CareerDraft(StrictModel):
@@ -64,7 +64,7 @@ class CareerRecommendation(StrictModel):
     organization: str
     application_url: str | None = None
     deadline: datetime | None = None
-    relevance: float
+    relevance: float | None = None
     rationale: str
 
 
@@ -166,6 +166,7 @@ class OpportunityToolData(BaseModel):
     organization: str
     application_url: str | None = None
     deadline: datetime | None = None
+    matching_skills: list[str] = Field(default_factory=list)
 
 
 class CandidateToolData(BaseModel):

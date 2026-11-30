@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.opportunity import OpportunityApplicationCreate, OpportunityApplicationReview, OpportunityCreate, OpportunityUpdate
 from app.services.audit_service import record_privileged_action
 from app.services.notification_service import NotificationService
+from app.utils.datetime import as_utc, utc_now
 from app.utils.pagination import Pagination
 
 
@@ -22,6 +23,8 @@ class OpportunityService:
     def create(self, actor: User, data: OpportunityCreate) -> Opportunity:
         self._require_publisher(actor)
         values = data.model_dump()
+        if values.get("deadline") is not None:
+            values["deadline"] = as_utc(values["deadline"])
         if values.get("application_url") is not None:
             values["application_url"] = str(values["application_url"])
         opportunity = Opportunity(owner_id=actor.id, **values)
@@ -53,6 +56,8 @@ class OpportunityService:
         if opportunity.status in {OpportunityStatus.CLOSED, OpportunityStatus.ARCHIVED}:
             raise ConflictError("Closed or archived opportunities cannot be edited.")
         values = data.model_dump(exclude_unset=True)
+        if values.get("deadline") is not None:
+            values["deadline"] = as_utc(values["deadline"])
         if values.get("application_url") is not None:
             values["application_url"] = str(values["application_url"])
         for key, value in values.items():
@@ -68,7 +73,7 @@ class OpportunityService:
         opportunity = self._managed(actor, opportunity_id)
         if opportunity.status != OpportunityStatus.DRAFT:
             raise ConflictError("Only draft opportunities can be published.")
-        if opportunity.deadline is not None and opportunity.deadline <= datetime.now(UTC):
+        if opportunity.deadline is not None and as_utc(opportunity.deadline) <= utc_now():
             raise ConflictError("The opportunity deadline must be in the future.")
         opportunity.status = OpportunityStatus.PUBLISHED
         self.db.commit()
@@ -100,7 +105,7 @@ class OpportunityService:
             raise NotFoundError("Opportunity not found.")
         if opportunity.owner_id == actor.id:
             raise ForbiddenError("Opportunity owners cannot apply to their own opportunities.")
-        if opportunity.deadline is not None and opportunity.deadline <= datetime.now(UTC):
+        if opportunity.deadline is not None and as_utc(opportunity.deadline) <= utc_now():
             raise ConflictError("The opportunity application deadline has passed.")
         application = self.db.scalar(select(OpportunityApplication).where(OpportunityApplication.opportunity_id == opportunity_id, OpportunityApplication.applicant_id == actor.id).with_for_update())
         if application is not None and application.status != OpportunityApplicationStatus.WITHDRAWN:

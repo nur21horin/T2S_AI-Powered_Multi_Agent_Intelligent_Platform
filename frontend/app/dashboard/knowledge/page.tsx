@@ -2,63 +2,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
-const resources = [
-  {
-    id: 1,
-    title: "Introduction to Artificial Intelligence",
-    category: "Artificial Intelligence",
-    type: "Course",
-    level: "Beginner",
-    description: "Understand AI fundamentals, intelligent agents and real-world applications.",
-    author: "AI Learning Team",
-  },
-  {
-    id: 2,
-    title: "Complete Web Development Guide",
-    category: "Web Development",
-    type: "Tutorial",
-    level: "Beginner",
-    description: "Learn HTML, CSS, JavaScript and modern frontend development.",
-    author: "Web Development Team",
-  },
-  {
-    id: 3,
-    title: "Machine Learning Fundamentals",
-    category: "Machine Learning",
-    type: "Book",
-    level: "Intermediate",
-    description: "Explore supervised learning, unsupervised learning and model evaluation.",
-    author: "ML Learning Team",
-  },
-  {
-    id: 4,
-    title: "Data Structures and Algorithms",
-    category: "Programming",
-    type: "Course",
-    level: "Intermediate",
-    description: "Develop problem-solving skills through algorithms and data structures.",
-    author: "Programming Team",
-  },
-  {
-    id: 5,
-    title: "Research Methodology",
-    category: "Research",
-    type: "Guide",
-    level: "Intermediate",
-    description: "Learn research questions, literature reviews and academic writing.",
-    author: "Research Team",
-  },
-  {
-    id: 6,
-    title: "Cybersecurity Essentials",
-    category: "Cybersecurity",
-    type: "Tutorial",
-    level: "Beginner",
-    description: "Understand fundamental cybersecurity concepts and digital safety.",
-    author: "Security Learning Team",
-  },
-];
+type Resource = { id: string; title: string; category: string; type: string; level: string; description: string; author: string };
+const resources: Resource[] = [];
 
 const categories = [
   "All",
@@ -73,7 +20,7 @@ const categories = [
 export default function KnowledgePage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
-  const [saved, setSaved] = useState<number[]>([]);
+  const [saved, setSaved] = useState<string[]>([]);
 
   const filteredResources = resources.filter((resource) => {
     const matchesSearch =
@@ -87,7 +34,7 @@ export default function KnowledgePage() {
     return matchesSearch && matchesCategory;
   });
 
-  function toggleSave(id: number) {
+  function toggleSave(id: string) {
     setSaved((previous) =>
       previous.includes(id)
         ? previous.filter((item) => item !== id)
@@ -114,11 +61,13 @@ export default function KnowledgePage() {
         </p>
       </section>
 
+      <section role="status" className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-5"><h2 className="font-semibold">Resource catalog unavailable</h2><p className="mt-2 text-sm text-gray-400">The backend does not currently provide resource storage or search. The original search, category, saved-resource, and card layout remains available when a catalog is connected.</p><Link href="/dashboard/ai" className="mt-3 inline-block text-sm text-cyan-300">Ask the AI Assistant →</Link></section>
+
       {/* Statistics */}
       <section className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: "Available Resources", value: resources.length },
-          { label: "Categories", value: categories.length - 1 },
+          { label: "Available Resources", value: "Unavailable" },
+          { label: "Resource Categories", value: "Unavailable" },
           { label: "Saved Resources", value: saved.length },
         ].map((stat) => (
           <div
@@ -184,7 +133,7 @@ export default function KnowledgePage() {
               Explore Resources
             </h2>
             <p className="mt-1 text-sm text-gray-400">
-              Find useful materials for your learning journey.
+              Search will apply when the platform resource catalog is available.
             </p>
           </div>
 

@@ -26,6 +26,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "get_research_projects": "List published research opportunities.",
     "retrieve_knowledge_resources": "Retrieve resources if resource records are available.",
     "semantic_search_resources": "Semantic search is unavailable until resources and a vector index exist.",
+    "search_learning_resources": "Search current external learning resources when a Tavily search key is configured; cost and availability are not guaranteed.",
+    "create_learning_reminder": "Persist an in-app study reminder for the authenticated student.",
 }
 PLATFORM_TOOL_NAMES = frozenset(TOOL_DESCRIPTIONS)
 

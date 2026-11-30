@@ -4,7 +4,6 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 revision: str = "g8d5e6f7a8b9"
 down_revision: Union[str, None] = "f7c4d5e6f7a8"
@@ -13,7 +12,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    uuid = postgresql.UUID(as_uuid=True)
+    uuid = sa.Uuid(as_uuid=True)
     status = sa.Enum("DRAFT", "PUBLISHED", "OPEN", "CLOSED", "COMPLETED", "ARCHIVED", name="hackathon_status", native_enum=False)
     visibility = sa.Enum("PUBLIC", "PRIVATE", name="hackathon_visibility", native_enum=False)
     mode = sa.Enum("INDIVIDUAL", "TEAM", "BOTH", name="hackathon_participation_mode", native_enum=False)
@@ -87,8 +86,8 @@ def upgrade() -> None:
     op.create_index("ix_hackathon_registrations_hackathon_status", "hackathon_registrations", ["hackathon_id", "status"])
     op.create_index("ix_hackathon_registrations_participant", "hackathon_registrations", ["participant_id"])
     op.create_index("ix_hackathon_registrations_team", "hackathon_registrations", ["team_id"])
-    op.create_index("ix_hackathon_registrations_individual_unique", "hackathon_registrations", ["hackathon_id", "participant_id"], unique=True, postgresql_where=sa.text("registration_type = 'INDIVIDUAL' AND status <> 'CANCELLED' AND status <> 'REJECTED'"))
-    op.create_index("ix_hackathon_registrations_team_unique", "hackathon_registrations", ["hackathon_id", "team_id"], unique=True, postgresql_where=sa.text("registration_type = 'TEAM' AND status <> 'CANCELLED' AND status <> 'REJECTED'"))
+    op.create_index("ix_hackathon_registrations_individual_unique", "hackathon_registrations", ["hackathon_id", "participant_id"], unique=True, postgresql_where=sa.text("registration_type = 'INDIVIDUAL' AND status <> 'CANCELLED' AND status <> 'REJECTED'"), sqlite_where=sa.text("registration_type = 'INDIVIDUAL' AND status <> 'CANCELLED' AND status <> 'REJECTED'"))
+    op.create_index("ix_hackathon_registrations_team_unique", "hackathon_registrations", ["hackathon_id", "team_id"], unique=True, postgresql_where=sa.text("registration_type = 'TEAM' AND status <> 'CANCELLED' AND status <> 'REJECTED'"), sqlite_where=sa.text("registration_type = 'TEAM' AND status <> 'CANCELLED' AND status <> 'REJECTED'"))
 
     op.create_table(
         "hackathon_registration_members",

@@ -96,3 +96,11 @@ def test_team_registration_must_be_approved_and_include_submitter_snapshot():
 
     assert service._approved_registration(actor, uuid4(), uuid4()) is registration
     assert db.scalar.call_count == 2
+
+
+def test_submission_window_accepts_sqlite_naive_utc_dates():
+    now = datetime(2035, 4, 5, 12, tzinfo=UTC)
+    hackathon = _hackathon()
+    hackathon.registration_start_at = (now - timedelta(days=1)).replace(tzinfo=None)
+    hackathon.start_at = (now + timedelta(days=1)).replace(tzinfo=None)
+    HackathonSubmissionService._assert_submission_window(hackathon, now)

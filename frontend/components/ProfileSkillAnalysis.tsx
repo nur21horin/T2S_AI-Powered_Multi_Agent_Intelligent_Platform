@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sendAIChat } from "@/lib/api";
 
 export default function ProfileSkillAnalysis() {
   const [profile, setProfile] = useState("");
@@ -16,26 +17,8 @@ export default function ProfileSkillAnalysis() {
     setResult("");
 
     try {
-      const response = await fetch(
-        "http://127.0.0.1:8000/api/agents/profile-skill",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            profile: profile,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Analysis failed");
-      }
-
-      setResult(data.result);
+      const data = await sendAIChat(`Analyze my profile and skills: ${profile}`, []);
+      setResult(data.answer);
 
     } catch (err) {
       setError(

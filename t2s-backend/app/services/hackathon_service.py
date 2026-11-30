@@ -16,6 +16,7 @@ from app.models.team import Team, TeamMembership
 from app.models.user import User
 from app.schemas.hackathon import HackathonCreate, HackathonUpdate
 from app.services.audit_service import record_privileged_action
+from app.utils.datetime import as_utc, utc_now
 from app.utils.pagination import Pagination
 
 
@@ -32,7 +33,7 @@ class HackathonService:
 
     def create(self, actor: User, data: HackathonCreate) -> Hackathon:
         self._require_organizer(actor)
-        hackathon = Hackathon(organizer_id=actor.id, title=data.title.strip(), slug=_slug(data.title), description=data.description, visibility=data.visibility, participation_mode=data.participation_mode, start_at=data.start_at, end_at=data.end_at, registration_start_at=data.registration_start_at, registration_end_at=data.registration_end_at, participant_limit=data.participant_limit, team_size_min=data.team_size_min, team_size_max=data.team_size_max)
+        hackathon = Hackathon(organizer_id=actor.id, title=data.title.strip(), slug=_slug(data.title), description=data.description, visibility=data.visibility, participation_mode=data.participation_mode, start_at=as_utc(data.start_at), end_at=as_utc(data.end_at), registration_start_at=as_utc(data.registration_start_at), registration_end_at=as_utc(data.registration_end_at), participant_limit=data.participant_limit, team_size_min=data.team_size_min, team_size_max=data.team_size_max)
         hackathon.eligible_roles = [HackathonEligibleRole(role=role) for role in dict.fromkeys(data.eligible_roles)]
         self.db.add(hackathon)
         try:
@@ -75,6 +76,9 @@ class HackathonService:
             values["title"] = values["title"].strip()
             values["slug"] = _slug(values["title"])
         self._validate_persisted_dates(hackathon, values)
+        for field in ("start_at", "end_at", "registration_start_at", "registration_end_at"):
+            if values.get(field) is not None:
+                values[field] = as_utc(values[field])
         for key, value in values.items():
             setattr(hackathon, key, value)
         if roles is not None:
@@ -90,7 +94,7 @@ class HackathonService:
 
     def transition(self, actor: User, hackathon_id: UUID, target: HackathonStatus) -> Hackathon:
         hackathon = self._managed(actor, hackathon_id, lock=True)
-        now = datetime.now(UTC)
+        now = utc_now()
         allowed = {
             HackathonStatus.PUBLISHED: {HackathonStatus.DRAFT},
             HackathonStatus.OPEN: {HackathonStatus.PUBLISHED},
@@ -100,9 +104,12 @@ class HackathonService:
         }
         if target not in allowed or hackathon.status not in allowed[target]:
             raise ConflictError("Invalid hackathon lifecycle transition.")
-        if target == HackathonStatus.OPEN and not (hackathon.registration_start_at <= now < hackathon.registration_end_at and now < hackathon.start_at):
+        if target == HackathonStatus.OPEN and not (
+            as_utc(hackathon.registration_start_at) <= now < as_utc(hackathon.registration_end_at)
+            and now < as_utc(hackathon.start_at)
+        ):
             raise ConflictError("Registration is not within its configured opening window.")
-        if target == HackathonStatus.COMPLETED and now < hackathon.end_at:
+        if target == HackathonStatus.COMPLETED and now < as_utc(hackathon.end_at):
             raise ConflictError("The hackathon has not ended yet.")
         hackathon.status = target
         if target == HackathonStatus.PUBLISHED: hackathon.published_at = now
@@ -172,7 +179,11 @@ class HackathonService:
         if hackathon is None: raise NotFoundError("Hackathon not found.")
         if not self._can_cancel(actor, registration, hackathon): raise ForbiddenError()
         if registration.status not in {HackathonRegistrationStatus.PENDING, HackathonRegistrationStatus.APPROVED}: raise ConflictError("Registration is no longer active.")
-        if actor.role != UserRole.ADMIN and actor.id != hackathon.organizer_id and datetime.now(UTC) >= hackathon.start_at: raise ConflictError("Registration can no longer be cancelled.")
+        if (
+            actor.role != UserRole.ADMIN and actor.id != hackathon.organizer_id
+            and utc_now() >= as_utc(hackathon.start_at)
+        ):
+            raise ConflictError("Registration can no longer be cancelled.")
         if registration.status == HackathonRegistrationStatus.APPROVED and self._has_submission(registration):
             raise ConflictError("Registration cannot be cancelled while it has a hackathon submission.")
         registration.status = HackathonRegistrationStatus.CANCELLED
@@ -207,8 +218,12 @@ class HackathonService:
     def _registration_target(self, hackathon_id: UUID, requested: HackathonParticipationMode) -> Hackathon:
         hackathon = self.db.scalar(select(Hackathon).where(Hackathon.id == hackathon_id).with_for_update())
         if hackathon is None or hackathon.status == HackathonStatus.ARCHIVED: raise NotFoundError("Hackathon not found.")
-        now = datetime.now(UTC)
-        if hackathon.status != HackathonStatus.OPEN or not (hackathon.registration_start_at <= now < hackathon.registration_end_at and now < hackathon.start_at): raise ConflictError("Registration is not currently open.")
+        now = utc_now()
+        if hackathon.status != HackathonStatus.OPEN or not (
+            as_utc(hackathon.registration_start_at) <= now < as_utc(hackathon.registration_end_at)
+            and now < as_utc(hackathon.start_at)
+        ):
+            raise ConflictError("Registration is not currently open.")
         if hackathon.participation_mode not in {requested, HackathonParticipationMode.BOTH}: raise ConflictError("This participation mode is not accepted.")
         return hackathon
 
@@ -278,7 +293,13 @@ class HackathonService:
             raise BadRequestError("Hackathon date fields cannot be null.")
         if team_size_min is None or team_size_max is None:
             raise BadRequestError("Hackathon team-size bounds cannot be null.")
-        if any(value.tzinfo is None for value in date_values):
+        date_fields = ("start_at", "end_at", "registration_start_at", "registration_end_at")
+        if any(
+            values.get(field) is not None
+            and (values[field].tzinfo is None or values[field].utcoffset() is None)
+            for field in date_fields
+        ):
             raise BadRequestError("Hackathon date fields must include a timezone.")
+        start_at, end_at, registration_start_at, registration_end_at = map(as_utc, date_values)
         if end_at <= start_at or registration_end_at <= registration_start_at or registration_end_at > start_at or team_size_max < team_size_min:
             raise BadRequestError("Hackathon dates or team-size bounds are invalid.")
