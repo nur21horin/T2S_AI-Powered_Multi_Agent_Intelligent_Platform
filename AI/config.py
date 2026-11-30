@@ -1,16 +1,23 @@
 """AI module configuration loaded from environment variables."""
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+AI_ENV_FILES = (
+    PROJECT_ROOT / "t2s-backend" / ".env",
+    PROJECT_ROOT / ".env",
+)
 
 
 class LLMSettings(BaseSettings):
     """LLM provider configuration."""
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False
+        env_file=AI_ENV_FILES, env_file_encoding="utf-8", extra="ignore", case_sensitive=False
     )
 
     provider: Literal["groq"] = "groq"
@@ -26,7 +33,7 @@ class AISettings(BaseSettings):
     """Main AI module settings."""
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False
+        env_file=AI_ENV_FILES, env_file_encoding="utf-8", extra="ignore", case_sensitive=False
     )
 
     log_level: str = Field(default="INFO", alias="AI_LOG_LEVEL")
