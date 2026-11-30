@@ -7,7 +7,7 @@ from typing import Any, Optional
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from AI.config import get_ai_settings
-from AI.exceptions import AgentError, ConfigurationError
+from AI.exceptions import AgentError, ConfigurationError, LLMProviderError
 from AI.llm.factory import get_llm_factory
 from AI.llm.providers.base import BaseLLMProvider
 from AI.schemas.base import AgentResponse, BaseRequest, BaseResponse
@@ -95,12 +95,15 @@ class BaseAgent(ABC):
             
             return response
             
-        except Exception as e:
+        except LLMProviderError:
+            # Preserve safe provider metadata so the orchestrator can stop further calls.
+            raise
+        except Exception:
             raise AgentError(
-                f"Agent invocation failed: {str(e)}",
+                "Agent invocation failed. Please try again later.",
                 agent_name=self.agent_name,
                 details={"user_input": user_input[:100] if user_input else ""}
-            ) from e
+            ) from None
 
     async def ainvoke(
         self,
@@ -120,12 +123,14 @@ class BaseAgent(ABC):
             
             return response
             
-        except Exception as e:
+        except LLMProviderError:
+            raise
+        except Exception:
             raise AgentError(
-                f"Agent async invocation failed: {str(e)}",
+                "Agent async invocation failed. Please try again later.",
                 agent_name=self.agent_name,
                 details={"user_input": user_input[:100] if user_input else ""}
-            ) from e
+            ) from None
 
     def process_request(self, request: BaseRequest) -> AgentResponse:
         """Process a structured request and return structured response."""

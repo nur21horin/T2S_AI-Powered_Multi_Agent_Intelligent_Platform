@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from enum import Enum
 from typing import Any, Mapping
@@ -15,9 +16,11 @@ from AI.agents.profile_skill_agent import ProfileSkillAgent
 from AI.agents.research_agent import ResearchAgent
 from AI.agents.task_agent import TaskAgent
 from AI.agents.team_matcing_agent import TeamMatchingAgent
-from AI.exceptions import AgentError
+from AI.exceptions import AgentError, LLMProviderError
 from AI.schemas.base import BaseRequest
-from AI.schemas.orchestrator import AgentOutcome, OrchestratorRequest, OrchestratorResponse
+from AI.schemas.orchestrator import (
+    AgentOutcome, ConversationTurn, OrchestratorRequest, OrchestratorResponse,
+)
 from AI.schemas.specialists import (
     CareerRequest, KnowledgeRequest, ResearchRequest, TeamMatchingRequest,
 )
@@ -78,6 +81,59 @@ class Orchestrator(BaseAgent):
         "return an empty agents list. Extract only information present in the request and context."
     )
     AGENT_NAMES = tuple(item.value for item in AgentName)
+    _INTENT_PATTERNS = {
+        AgentName.CAREER: re.compile(
+            r"\b(career|careers|job|jobs|profession|professional path|career path|career plan|"
+            r"career planning|become (?:a|an)|get hired|job interview|resume|target career)\b",
+            re.IGNORECASE,
+        ),
+        AgentName.RESEARCH: re.compile(
+            r"\b(research|researcher|research topic|research project|research opportunity|"
+            r"research area|academic study)\b", re.IGNORECASE,
+        ),
+        AgentName.TASK: re.compile(
+            r"\b(learning plan|study plan|learn this week|what should i learn|learning goals?|"
+            r"practice exercises?|coding exercises?|learning progress|track my progress|"
+            r"progress on my tasks|generate tasks?)\b", re.IGNORECASE,
+        ),
+        AgentName.PROFILE: re.compile(
+            r"\b(profile|show (?:me )?my skills|(?:analy[sz]e|review) my skills|"
+            r"skills am i missing|missing skills|skill gaps?|improve my skills)\b",
+            re.IGNORECASE,
+        ),
+        AgentName.TEAM: re.compile(
+            r"\b(teammates?|team members?|project team|build a team|find (?:me )?a team|"
+            r"complementary skills|team matching)\b", re.IGNORECASE,
+        ),
+        AgentName.KNOWLEDGE: re.compile(
+            r"\b(learning resources?|resources? to learn|tutorials?|documentation|docs|"
+            r"useful guides?|learning materials?)\b", re.IGNORECASE,
+        ),
+    }
+    _FOLLOW_UP_PATTERN = re.compile(
+        r"\b(that|it|those|them|this|more|continue|go on|what about|how about|"
+        r"tell me more|expand on|which skills|what skills should i (?:build|learn))\b",
+        re.IGNORECASE,
+    )
+    _CORRECTION_PATTERN = re.compile(
+        r"\b(no,?\s+)?(you(?:'re| are) a?wrong|that(?:'s| is) not what i meant|"
+        r"you misunderstood me|i already know|i know .{1,80}|not what i meant)\b",
+        re.IGNORECASE,
+    )
+    _CONTEXTUAL_FOLLOW_UP_PATTERN = re.compile(
+        r"\b(what should i do next|what should i learn after this|learn after this|"
+        r"explain (?:that|it|this) again|already know|you misunderstood|"
+        r"not what i meant|you(?:'re| are) wrong|what should i learn after)\b",
+        re.IGNORECASE,
+    )
+    _GREETING_PATTERN = re.compile(
+        r"^(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ,]*$",
+        re.IGNORECASE,
+    )
+    _ACKNOWLEDGEMENT_PATTERN = re.compile(
+        r"^(?:thanks|thank you|thx|ok|okay|got it|understood|great|cool|You're welcome)[!. ,]*$",
+        re.IGNORECASE,
+    )
 
     def __init__(
         self,
@@ -122,6 +178,20 @@ class Orchestrator(BaseAgent):
         if not isinstance(request, OrchestratorRequest):
             raise AgentError("Orchestrator requires an OrchestratorRequest.", agent_name=self.agent_name)
         request_id = str(uuid.uuid4())
+        conversational_reply = self._small_talk_reply(request.query)
+        if conversational_reply is not None:
+            return OrchestratorResponse(
+                success=True, response=conversational_reply, request_id=request_id,
+            )
+        if (
+            self._CORRECTION_PATTERN.search(request.query)
+            or self._CONTEXTUAL_FOLLOW_UP_PATTERN.search(request.query)
+        ) and not self._prior_user_intents(request.conversation):
+            return OrchestratorResponse(
+                success=True,
+                response="Sorry I missed the mark. What part should I correct, or what did you mean?",
+                request_id=request_id,
+            )
         context = "\n".join(
             f"{turn.role}: {turn.content[-1500:]}" for turn in request.conversation[-8:]
         )
@@ -139,20 +209,51 @@ class Orchestrator(BaseAgent):
             ],
             "routing_schema": RoutingPlan.model_json_schema(),
             "instructions": (
-                "Select every specialist needed, at most once. Extract parameters only when stated or clearly implied. "
-                "TaskAgent supports generate or evaluate here; do not route progress requests. "
-                "Return an empty agents list for unrelated queries."
+                "Classify the user's intent from the current request and conversation, even when phrased as a "
+                "question, request, or follow-up. Route career planning, career paths, job preparation, and "
+                "skills for a target career to CareerAgent. Route research topics, projects, and opportunities "
+                "to ResearchAgent. Route learning plans, study goals, practice exercises, and learning progress "
+                "to TaskAgent. Route profile reviews and general skill-gap questions to ProfileSkillAgent. "
+                "Route teammate discovery and complementary project skills to TeamMatchingAgent. Route tutorials, "
+                "documentation, and learning materials to KnowledgeAgent. For example, 'Help me plan my career' "
+                "and 'How can I become a Data Scientist?' use CareerAgent; 'Find research opportunities' uses "
+                "ResearchAgent; 'Create a weekly learning plan' uses TaskAgent; 'Analyze my skills' uses "
+                "ProfileSkillAgent; 'Help me find teammates' uses TeamMatchingAgent; and 'Find learning resources' "
+                "uses KnowledgeAgent. These examples illustrate capabilities and are not an exhaustive phrase list. "
+                "Use multiple specialists for distinct intents. TaskAgent supports generate or evaluate here; "
+                "do not route progress requests to TaskAgent unless they concern learning/task progress. Extract "
+                "parameters only when stated or clearly implied. Return an empty agents list only for unrelated "
+                "or unsupported requests."
             ),
         }, ensure_ascii=False)
         try:
             plan = self._structured_invoke(routing_prompt, RoutingPlan)
+        except LLMProviderError as exc:
+            if exc.details.get("rate_limited"):
+                return OrchestratorResponse(
+                    success=False,
+                    response=exc.message,
+                    request_id=request_id,
+                )
+            # Keep supported intents routable for non-rate-limit model failures.
+            plan = RoutingPlan(agents=self._infer_intents(request.query, request.conversation))
         except Exception:
-            return OrchestratorResponse(
-                success=False,
-                response="I couldn't determine which T2S service can handle that request. Please rephrase it.",
-                request_id=request_id,
-            )
+            # Keep clear supported intents routable if the routing model returns malformed output.
+            plan = RoutingPlan(agents=self._infer_intents(request.query, request.conversation))
         names = list(dict.fromkeys(item.value for item in plan.agents))
+        contextual = (
+            self._FOLLOW_UP_PATTERN.search(request.query)
+            or self._CORRECTION_PATTERN.search(request.query)
+            or self._CONTEXTUAL_FOLLOW_UP_PATTERN.search(request.query)
+        )
+        inherited = self._prior_user_intents(request.conversation) if contextual else []
+        if inherited:
+            # History is authoritative for referential messages even if the routing
+            # model mistakes a correction or a career follow-up for a new intent.
+            names = list(dict.fromkeys(item.value for item in inherited))
+        elif not names:
+            inferred = self._infer_intents(request.query, request.conversation)
+            names = list(dict.fromkeys(item.value for item in inferred))
         if not names:
             return OrchestratorResponse(
                 success=False,
@@ -166,11 +267,30 @@ class Orchestrator(BaseAgent):
                 result = self._dispatch(name, request, plan, context)
                 outcomes.append(AgentOutcome(agent=name, success=True, result=self._json_value(result)))
             except Exception as exc:
+                is_rate_limited = isinstance(exc, LLMProviderError) and exc.details.get("rate_limited")
                 outcomes.append(AgentOutcome(
                     agent=name,
                     success=False,
-                    error=f"{name} could not complete this part of the request ({type(exc).__name__}).",
+                    error=(
+                        exc.message
+                        if is_rate_limited
+                        else f"{name} could not complete this part of the request ({type(exc).__name__})."
+                    ),
                 ))
+                if is_rate_limited:
+                    completed = any(item.success for item in outcomes)
+                    return OrchestratorResponse(
+                        success=completed,
+                        response=(
+                            "I completed part of your request, but " + exc.message
+                            + " The remaining response is unavailable for now."
+                            if completed
+                            else exc.message
+                        ),
+                        routed_agents=names,
+                        outcomes=outcomes,
+                        request_id=request_id,
+                    )
 
         successful = [item for item in outcomes if item.success]
         summary = self._aggregate(request.query, successful, outcomes)
@@ -181,6 +301,50 @@ class Orchestrator(BaseAgent):
             outcomes=outcomes,
             request_id=request_id,
         )
+
+    @classmethod
+    def _small_talk_reply(cls, query: str) -> str | None:
+        text = query.strip()
+        if cls._GREETING_PATTERN.fullmatch(text):
+            return "Hi! What would you like help with today?"
+        if cls._ACKNOWLEDGEMENT_PATTERN.fullmatch(text):
+            return "You're welcome. Let me know if you'd like to continue."
+        return None
+
+    @classmethod
+    def _prior_user_intents(cls, conversation: list[ConversationTurn]) -> list[AgentName]:
+        """Find the nearest prior user request with a recognizable specialist intent."""
+        for turn in reversed(conversation):
+            if turn.role != "user":
+                continue
+            prior_agents = [
+                agent for agent, pattern in cls._INTENT_PATTERNS.items()
+                if pattern.search(turn.content)
+            ]
+            if prior_agents:
+                return prior_agents
+        return []
+
+    @classmethod
+    def _infer_intents(
+        cls, query: str, conversation: list[ConversationTurn]
+    ) -> list[AgentName]:
+        """Recover supported intents and contextual follow-ups if routing output is unusable."""
+        # Resolve referential corrections and follow-ups against history before treating
+        # words like "learn" or "skills" as a fresh specialist request.
+        contextual = (
+            cls._FOLLOW_UP_PATTERN.search(query)
+            or cls._CORRECTION_PATTERN.search(query)
+            or cls._CONTEXTUAL_FOLLOW_UP_PATTERN.search(query)
+        )
+        if contextual:
+            inherited = cls._prior_user_intents(conversation)
+            if inherited:
+                return inherited
+        return [
+            agent for agent, pattern in cls._INTENT_PATTERNS.items()
+            if pattern.search(query)
+        ]
 
     def _structured_invoke(self, prompt: str, model: type[BaseModel]):
         raw = self.invoke(user_input=prompt)
@@ -269,12 +433,19 @@ class Orchestrator(BaseAgent):
         }, ensure_ascii=False)
         try:
             return self._structured_invoke(prompt, SummaryDraft).response
+        except LLMProviderError as exc:
+            if exc.details.get("rate_limited"):
+                return (
+                    "I gathered the specialist results, but the AI service was rate-limited while preparing "
+                    "the final response. " + exc.message
+                )
         except Exception:
-            sections = [f"{item.agent}: {json.dumps(item.result, ensure_ascii=False)}" for item in successful]
-            failed = [item.agent for item in all_outcomes if not item.success]
-            if failed:
-                sections.append("Could not complete: " + ", ".join(failed) + ".")
-            return "\n\n".join(sections)
+            pass
+        sections = [f"{item.agent}: {json.dumps(item.result, ensure_ascii=False)}" for item in successful]
+        failed = [item.agent for item in all_outcomes if not item.success]
+        if failed:
+            sections.append("Could not complete: " + ", ".join(failed) + ".")
+        return "\n\n".join(sections)
 
     @staticmethod
     def _json_value(value: Any) -> Any:
