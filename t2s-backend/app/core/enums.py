@@ -21,6 +21,8 @@ class RoomVisibility(StrEnum):
 
 class MembershipRole(StrEnum):
     OWNER = "OWNER"
+    ADMIN = "ADMIN"
+    MODERATOR = "MODERATOR"
     MEMBER = "MEMBER"
 
 
@@ -162,6 +164,31 @@ class OpportunityApplicationStatus(StrEnum):
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
     WITHDRAWN = "WITHDRAWN"
+
+
+class CareerGuidanceTopic(StrEnum):
+    CAREER_ADVICE = "CAREER_ADVICE"
+    INTERVIEW_PREPARATION = "INTERVIEW_PREPARATION"
+    CV_GUIDANCE = "CV_GUIDANCE"
+    PORTFOLIO_GUIDANCE = "PORTFOLIO_GUIDANCE"
+
+
+class CareerGuidanceStatus(StrEnum):
+    DRAFT = "DRAFT"
+    PUBLISHED = "PUBLISHED"
+
+
+class MentorshipStatus(StrEnum):
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class StudentPortfolioRecordType(StrEnum):
+    ACHIEVEMENT = "ACHIEVEMENT"
+    COURSE = "COURSE"
+    ACTIVITY = "ACTIVITY"
 
 
 class NotificationType(StrEnum):

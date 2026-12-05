@@ -10,6 +10,7 @@ export default function ProfilePage() {
   const [department, setDepartment] = useState("");
   const [semester, setSemester] = useState("");
   const [bio, setBio] = useState("");
+  const [leaderboardVisible, setLeaderboardVisible] = useState(false);
   const [skills, setSkills] = useState<NamedItem[]>([]);
   const [interests, setInterests] = useState<NamedItem[]>([]);
 
@@ -25,6 +26,7 @@ export default function ProfilePage() {
         setDepartment(currentProfile.department ?? "");
         setSemester(currentProfile.semester ?? "");
         setBio(currentProfile.bio ?? currentProfile.introduction ?? "");
+        setLeaderboardVisible(currentProfile.leaderboard_visible ?? false);
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load your profile."));
   }, []);
@@ -79,7 +81,7 @@ export default function ProfilePage() {
 
   async function saveProfile() {
     if (!profile) return;
-    const payload = profile.profile_type === "student" ? { department, semester, bio }
+    const payload = profile.profile_type === "student" ? { department, semester, bio, leaderboard_visible: leaderboardVisible }
       : profile.profile_type === "teacher" ? { department, introduction: bio } : { bio };
     try {
       const updated = await apiRequest<Profile>("/profiles/me", { method: "PUT", body: JSON.stringify(payload) });
@@ -145,6 +147,23 @@ export default function ProfilePage() {
           />
         </div>
       </section>
+
+      {profile?.profile_type === "student" && (
+        <section className="rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.04] p-6">
+          <h2 className="text-xl font-semibold">Student profile visibility</h2>
+          <p className="mt-2 text-sm leading-6 text-gray-400">
+            Opting in makes your profile available in the alumni leaderboard, including academic ranking, skills, public projects, achievements, courses, and learning activities. You can change this setting at any time.
+          </p>
+          <label className="mt-4 flex items-center gap-3 text-sm text-gray-200">
+            <input
+              type="checkbox"
+              checked={leaderboardVisible}
+              onChange={(event) => setLeaderboardVisible(event.target.checked)}
+            />
+            Show my profile in the alumni leaderboard
+          </label>
+        </section>
+      )}
 
       {/* Personal Information */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">

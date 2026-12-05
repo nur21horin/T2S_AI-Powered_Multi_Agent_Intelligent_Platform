@@ -20,8 +20,11 @@ from app.models.team import Team, TeamMembership, TeamInvitation, TeamJoinReques
 from app.models.opportunity import Opportunity, OpportunityApplication
 from app.models.notification import Notification
 from app.models.student_reminder import StudentReminder
+from app.models.resource import Resource
 from app.models.ai_conversation import AIConversation, AIConversationMessage
 from app.models.ai_conversation import AIConversation, AIConversationMessage
+from app.models.alumni import CareerGuidance, MentorshipRequest
+from app.models.student_record import StudentPortfolioRecord
 
 from app.models import (
     ai,
@@ -53,7 +56,11 @@ __all__ = [
     "AlumniProfile",
     "StudentProfile",
     "TeacherProfile",
+    "CareerGuidance",
+    "MentorshipRequest",
+    "StudentPortfolioRecord",
     "Interest",
+    "Resource",
     "Skill",
     "UserInterest",
     "UserSkill",

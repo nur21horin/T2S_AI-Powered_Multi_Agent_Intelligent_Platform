@@ -15,15 +15,10 @@ def _room(client, owner):
 
 
 def _member(client, owner, member, room):
-    request = client.post(
-        f"/api/v1/rooms/{room['id']}/join-requests", headers=_headers(client, member)
+    joined = client.post(
+        f"/api/v1/rooms/{room['id']}/membership", headers=_headers(client, member)
     )
-    assert request.status_code == 201, request.text
-    approved = client.post(
-        f"/api/v1/rooms/{room['id']}/join-requests/{request.json()['id']}/approve",
-        headers=_headers(client, owner),
-    )
-    assert approved.status_code == 200, approved.text
+    assert joined.status_code == 201, joined.text
 
 
 def test_task_lifecycle_and_room_authorization(db_client):

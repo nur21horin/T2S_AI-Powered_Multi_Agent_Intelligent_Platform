@@ -3,8 +3,8 @@ import json
 import uuid
 from typing import Any, Optional
 
-from AI.agents.base import BaseAgent
-from AI.exceptions import AgentError, ValidationError
+from AI.agents.platform_agent import PlatformAgent, PlatformToolCaller
+from AI.exceptions import AgentError, ToolError, ValidationError
 from AI.prompts.task import (
     TASK_GENERATION_SYSTEM_PROMPT,
     TASK_GENERATION_USER_PROMPT,
@@ -27,7 +27,7 @@ from AI.schemas.task import (
 )
 
 
-class TaskAgent(BaseAgent):
+class TaskAgent(PlatformAgent):
     """Agent for generating, evaluating, and tracking learning tasks."""
 
     agent_name = "TaskAgent"
@@ -39,9 +39,11 @@ class TaskAgent(BaseAgent):
         provider_name: Optional[str] = None,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        platform_tools: Optional[PlatformToolCaller] = None,
         **kwargs
     ):
         super().__init__(
+            platform_tools=platform_tools,
             llm_provider=llm_provider,
             provider_name=provider_name,
             temperature=temperature,
@@ -189,10 +191,13 @@ class TaskAgent(BaseAgent):
 
     def _generate_tasks(self, input_data: TaskGenerationInput) -> TaskGenerationResult:
         """Generate tasks using LLM."""
+        student_profile = input_data.student_profile or "Not provided"
+        if self._platform_tools is not None:
+            student_profile = self._platform_study_context(student_profile)
+
         # Build user prompt
         skill_gaps_str = "\n".join(f"- {s}" for s in input_data.skill_gaps) or "None specified"
         learning_goals_str = "\n".join(f"- {g}" for g in input_data.learning_goals) or "None specified"
-        student_profile = input_data.student_profile or "Not provided"
         duration = str(input_data.duration_weeks) if input_data.duration_weeks else "Not specified"
         
         user_prompt = TASK_GENERATION_USER_PROMPT.format(
@@ -282,12 +287,52 @@ class TaskAgent(BaseAgent):
 
     def _track_progress(self, input_data: TaskProgressInput) -> TaskProgressResult:
         """Track progress using LLM."""
-        # In a real implementation, this would query a database
-        # For now, we use LLM to analyze provided task data
         tasks_data = "No task data provided (would come from database in production)"
-        
+        prompt_student_id = input_data.student_id
+        if self._platform_tools is not None:
+            progress_data, _ = self._call_tool("get_student_progress")
+            if not isinstance(progress_data, dict):
+                raise AgentError(
+                    "Task progress is available only for the authenticated student.",
+                    agent_name=self.agent_name,
+                )
+            try:
+                requested_user_id = uuid.UUID(input_data.student_id)
+                authenticated_user_id = uuid.UUID(str(progress_data.get("user_id")))
+            except (TypeError, ValueError):
+                raise AgentError(
+                    "Task progress is available only for the authenticated student.",
+                    agent_name=self.agent_name,
+                ) from None
+            if requested_user_id != authenticated_user_id:
+                raise AgentError(
+                    "Task progress is available only for the authenticated student.",
+                    agent_name=self.agent_name,
+                )
+            assigned_data, _ = self._call_tool(
+                "get_assigned_tasks", {"page": 1, "limit": 100}
+            )
+            assigned_tasks = self._records(assigned_data, tool_name="get_assigned_tasks")
+            if input_data.task_ids:
+                requested_ids = set(input_data.task_ids)
+                assigned_tasks = [
+                    task for task in assigned_tasks
+                    if str(task.get("id")) in requested_ids
+                ]
+            tasks_data = json.dumps({
+                "progress_summary": {
+                    key: progress_data.get(key)
+                    for key in (
+                        "total_tasks", "completed_tasks", "pending_tasks",
+                        "awaiting_review", "evaluated_tasks", "completion_percentage",
+                    )
+                } if not input_data.task_ids else None,
+                "assigned_tasks": assigned_tasks,
+            }, ensure_ascii=False)
+            prompt_student_id = "authenticated student"
+
         user_prompt = TASK_PROGRESS_USER_PROMPT.format(
-            student_id=input_data.student_id,
+            student_id=prompt_student_id,
             tasks_data=tasks_data,
             completed_task_ids=", ".join([]),
             in_progress_task_ids=", ".join([])
@@ -333,6 +378,34 @@ class TaskAgent(BaseAgent):
             text = text[:-3]
         
         return text.strip()
+
+    def _platform_study_context(self, user_provided_profile: str) -> str:
+        saved_profile: dict[str, Any] | None = None
+        try:
+            profile_data, _ = self._call_tool("get_student_profile")
+            if isinstance(profile_data, dict):
+                saved_profile = {
+                    "profile_type": profile_data.get("profile_type"),
+                    "profile": profile_data.get("profile")
+                    if isinstance(profile_data.get("profile"), dict)
+                    else None,
+                }
+        except ToolError as exc:
+            if exc.details.get("code") != "not_found":
+                raise
+
+        skills_data, _ = self._call_tool("get_student_skills")
+        tasks_data, _ = self._call_tool(
+            "get_assigned_tasks", {"page": 1, "limit": 100}
+        )
+        return json.dumps({
+            "user_provided_profile": user_provided_profile,
+            "authenticated_saved_profile": saved_profile,
+            "authenticated_saved_skills_and_interests": skills_data,
+            "published_assigned_tasks": self._records(
+                tasks_data, tool_name="get_assigned_tasks"
+            ),
+        }, ensure_ascii=False)
 
     def process_request(self, request: TaskAgentRequest) -> TaskAgentResponse:
         """Process request and return typed response."""

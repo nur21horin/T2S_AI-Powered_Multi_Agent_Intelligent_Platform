@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, model_validator
 
 
 class ProfileUpdate(BaseModel):
@@ -9,6 +9,9 @@ class ProfileUpdate(BaseModel):
     department: str | None = Field(default=None, max_length=120)
     academic_year: int | None = Field(default=None, ge=1, le=20)
     semester: str | None = Field(default=None, max_length=60)
+    graduation_year: int | None = Field(default=None, ge=1900, le=2200)
+    cgpa: float | None = Field(default=None, ge=0, le=4)
+    leaderboard_visible: bool | None = None
     technical_background: str | None = Field(default=None, max_length=5000)
     bio: str | None = Field(default=None, max_length=5000)
     learning_goals: str | None = Field(default=None, max_length=5000)
@@ -18,12 +21,14 @@ class ProfileUpdate(BaseModel):
     areas_of_expertise: str | None = Field(default=None, max_length=5000)
     research_interests: str | None = Field(default=None, max_length=5000)
     mentorship_interests: str | None = Field(default=None, max_length=5000)
-    graduation_year: int | None = Field(default=None, ge=1900, le=2200)
     graduation_program: str | None = Field(default=None, max_length=120)
     professional_background: str | None = Field(default=None, max_length=5000)
     current_professional_field: str | None = Field(default=None, max_length=120)
     job_title: str | None = Field(default=None, max_length=120)
     company: str | None = Field(default=None, max_length=160)
+    experience_years: int | None = Field(default=None, ge=0, le=80)
+    linkedin_url: AnyHttpUrl | None = None
+    github_url: AnyHttpUrl | None = None
     mentorship_available: bool | None = None
 
 

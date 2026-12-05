@@ -29,14 +29,14 @@ class PlatformAgent(BaseAgent):
 
     def __init__(
         self,
-        platform_tools: PlatformToolCaller,
+        platform_tools: PlatformToolCaller | None = None,
         llm_provider=None,
         provider_name: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
         **kwargs: Any,
     ) -> None:
-        if platform_tools is None or not callable(getattr(platform_tools, "execute", None)):
+        if platform_tools is not None and not callable(getattr(platform_tools, "execute", None)):
             raise TypeError("An authorized platform tool executor is required.")
         self._platform_tools = platform_tools
         super().__init__(
@@ -48,6 +48,8 @@ class PlatformAgent(BaseAgent):
         )
 
     def _call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> tuple[Any, str | None]:
+        if self._platform_tools is None:
+            raise ToolError("No authenticated platform tool executor is configured.", tool_name=name)
         try:
             envelope = PlatformToolEnvelope.model_validate(
                 self._platform_tools.execute(name, arguments or {})

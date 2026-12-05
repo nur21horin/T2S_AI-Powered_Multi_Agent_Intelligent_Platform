@@ -34,6 +34,13 @@ class ProfileService:
             raise NotFoundError("Profile has not been created.")
         if target_id is not None and target.id != user.id and target.role == UserRole.ADMIN:
             raise NotFoundError("Profile not found.")
+        if (
+            target_id is not None
+            and target.id != user.id
+            and target.role == UserRole.STUDENT
+            and not profile.leaderboard_visible
+        ):
+            raise NotFoundError("Profile not found.")
         return profile, model_type[1]
 
     def save(self, user: User, data: ProfileUpdate):
@@ -47,6 +54,9 @@ class ProfileService:
         if disallowed:
             raise BadRequestError("Fields are not valid for this role.")
         values = {key: value for key, value in values.items() if key in allowed}
+        for key in ("linkedin_url", "github_url"):
+            if values.get(key) is not None:
+                values[key] = str(values[key])
         try:
             if profile is None:
                 profile = model_type[0](user_id=user.id, **values)

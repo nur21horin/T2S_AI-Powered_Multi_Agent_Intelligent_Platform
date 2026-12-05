@@ -29,19 +29,77 @@ export type NamedItem = { id: string; name: string };
 export type Profile = {
   id: string; user_id: string; profile_type: string; department?: string | null;
   academic_year?: number | null; semester?: string | null; technical_background?: string | null;
+  graduation_year?: number | null; cgpa?: number | null; leaderboard_visible?: boolean | null;
   bio?: string | null; learning_goals?: string | null; skills_discoverable?: boolean | null;
   designation?: string | null; introduction?: string | null; areas_of_expertise?: string | null;
-  research_interests?: string | null; mentorship_interests?: string | null; graduation_year?: number | null;
+  research_interests?: string | null; mentorship_interests?: string | null;
   graduation_program?: string | null; professional_background?: string | null;
   current_professional_field?: string | null; job_title?: string | null; company?: string | null;
+  experience_years?: number | null; linkedin_url?: string | null; github_url?: string | null;
   mentorship_available?: boolean | null;
 };
-export type Room = { id: string; owner_id: string; name: string; slug: string; description: string | null; topic: string | null; visibility: string; is_archived: boolean };
+export type Room = {
+  id: string; owner_id: string; name: string; slug: string; description: string | null;
+  topic: string | null; visibility: "PUBLIC" | "PRIVATE"; discoverable: boolean;
+  is_archived: boolean; membership_role: "OWNER" | "ADMIN" | "MODERATOR" | "MEMBER" | null;
+};
+export type RoomUser = { id: string; full_name: string; role: string };
+export type RoomMembership = {
+  id: string; room_id: string; user_id: string; role: "OWNER" | "ADMIN" | "MODERATOR" | "MEMBER";
+  is_active: boolean; user: RoomUser;
+};
+export type RoomMembershipRequest = {
+  id: string; room_id: string; user_id: string; status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+  user: RoomUser;
+};
 export type Task = { id: string; room_id: string; creator_id: string; title: string; description: string | null; instructions: string | null; difficulty: string; status: string; starts_at: string | null; due_at: string | null; max_score: number; allow_resubmission: boolean; max_attempts: number | null };
 export type Progress = { user_id: string; room_id: string | null; total_tasks: number; completed_tasks: number; pending_tasks: number; awaiting_review: number; evaluated_tasks: number; average_score: number | null; total_earned_score: number; total_possible_score: number; completion_percentage: number };
 export type Project = { id: string; owner_id: string; team_id: string | null; title: string; description: string | null; objectives: string | null; project_type: string | null; visibility: string; status: string };
 export type Team = { id: string; owner_id: string; name: string; description: string | null; visibility: string; status: string };
 export type Opportunity = { id: string; owner_id: string; title: string; description: string; opportunity_type: string; organization: string; location: string | null; application_url: string | null; deadline: string | null; status: string };
+export type AlumniDashboardStats = {
+  total_opportunities: number;
+  active_opportunities: number;
+  mentorship_requests: number;
+  pending_requests: number;
+  published_guidance: number;
+};
+export type CareerGuidance = {
+  id: string; alumni_id: string; alumni_name: string; title: string; content: string;
+  topic: string; status: string; published_at: string | null;
+};
+export type Mentor = {
+  user_id: string; full_name: string; department: string | null;
+  graduation_program: string | null;
+  graduation_year: number | null; current_professional_field: string | null;
+  job_title: string | null; company: string | null; expertise: string | null;
+  skills: string[]; bio: string | null;
+};
+export type MentorshipRequest = {
+  id: string; student_id: string; student_name: string; alumni_id: string; alumni_name: string;
+  message: string; response: string | null; status: string; responded_at: string | null;
+};
+export type LeaderboardEntry = {
+  user_id: string; full_name: string; department: string | null; graduation_year: number | null;
+  cgpa: number | null; rank: number; skill_activity_score: number; skill_count: number;
+  project_count: number; achievement_count: number; course_count: number; activity_count: number;
+  skills: string[];
+};
+export type LeaderboardResponse = {
+  ranking: "academic" | "skills"; page: number; limit: number; total: number;
+  top_three: LeaderboardEntry[]; entries: LeaderboardEntry[];
+};
+export type PortfolioRecord = {
+  id: string; record_type: "ACHIEVEMENT" | "COURSE" | "ACTIVITY"; title: string;
+  description: string | null; source: string | null; status: string | null; occurred_at: string | null;
+};
+export type StudentLeaderboardProfile = {
+  user_id: string; full_name: string; department: string | null; graduation_year: number | null;
+  academic_year: number | null; semester: string | null; cgpa: number | null; bio: string | null;
+  skills: string[]; projects: Project[]; achievements: PortfolioRecord[]; courses: PortfolioRecord[];
+  activities: PortfolioRecord[]; academic_rank: number | null; skill_activity_rank: number | null;
+  skill_activity_score: number;
+};
 
 type AuthResponse = {
   access_token: string;

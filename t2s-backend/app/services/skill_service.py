@@ -16,6 +16,16 @@ class SkillService:
     def __init__(self, db: Session) -> None:
         self.db = db
 
+    def get_skills(self, user: User) -> list[Skill]:
+        return list(
+            self.db.scalars(
+                select(Skill)
+                .join(UserSkill, UserSkill.skill_id == Skill.id)
+                .where(UserSkill.user_id == user.id)
+                .order_by(Skill.name)
+            )
+        )
+
     def set_skills(self, user: User, names: list[str]) -> list[Skill]:
         result = []
         seen: set[str] = set()

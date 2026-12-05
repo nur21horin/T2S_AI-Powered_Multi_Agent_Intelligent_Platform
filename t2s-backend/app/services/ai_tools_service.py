@@ -10,18 +10,29 @@ from typing import Any, TypeVar
 from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
 
-from app.core.enums import OpportunityType, RoomVisibility, TaskStatus, UserRole
+from app.core.enums import (
+    OpportunityType,
+    RoomVisibility,
+    TaskStatus,
+    TeamMembershipStatus,
+    TeamStatus,
+    TeamVisibility,
+    UserRole,
+)
 from app.core.exceptions import AppException, ForbiddenError, NotFoundError
 from app.models.opportunity import Opportunity
+from app.models.project import Project
 from app.models.profile import StudentProfile
+from app.models.resource import Resource
 from app.models.room import RoomMembership, TechnicalRoom
 from app.models.skill import Interest, Skill, UserInterest, UserSkill
 from app.models.task import Task
 from app.models.student_reminder import StudentReminder
 from app.models.submission import Submission
+from app.models.team import Team, TeamMembership
 from app.models.user import User
 from app.schemas.ai_tools import (
     CandidateData,
@@ -35,8 +46,11 @@ from app.schemas.ai_tools import (
     ProjectInput,
     ProjectRequirementsData,
     ProgressData,
+    ResearchTeamData,
+    ResearchTeamSearchInput,
     ResearchQueryInput,
     ResourceQueryInput,
+    ResourceData,
     ReminderCreateInput,
     StudentProfileData,
     StudentSkillsData,
@@ -86,6 +100,7 @@ class AIToolsService:
         "search_student_profiles": CandidateSearchInput,
         "get_project_requirements": ProjectInput,
         "find_complementary_skills": CandidateSearchInput,
+        "search_research_teams": ResearchTeamSearchInput,
         "get_available_opportunities": OpportunityListInput,
         "search_matching_opportunities": OpportunityQueryInput,
         "search_research_opportunities": ResearchQueryInput,
@@ -270,6 +285,90 @@ class AIToolsService:
         params = _input(CandidateSearchInput, arguments)
         return self.search_student_profiles(params)
 
+    def search_research_teams(
+        self, arguments: ResearchTeamSearchInput | dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        params = _input(ResearchTeamSearchInput, arguments)
+        research_projects = select(Project.id).where(
+            Project.team_id == Team.id,
+            Project.project_type.ilike("%research%"),
+        )
+        query = select(Team).join(User, User.id == Team.owner_id).where(
+            Team.visibility == TeamVisibility.PUBLIC,
+            Team.status == TeamStatus.ACTIVE,
+            User.is_active.is_(True),
+            User.is_verified.is_(True),
+            research_projects.exists(),
+        )
+        stop_words = {
+            "find", "me", "a", "an", "the", "research", "team", "teams", "group",
+            "groups", "lab", "labs", "for", "of", "with", "join", "discover",
+            "recommend", "can", "you", "please", "looking", "is", "there",
+        }
+        terms = [
+            term for term in self._terms(params.query or "")
+            if term not in stop_words
+        ]
+        search_terms = list(dict.fromkeys([*terms, *(skill.casefold() for skill in params.skills)]))
+        if search_terms:
+            matches = []
+            for term in search_terms:
+                pattern = f"%{self._escape_like(term)}%"
+                project_match = select(Project.id).where(
+                    Project.team_id == Team.id,
+                    Project.project_type.ilike("%research%"),
+                    or_(
+                        Project.title.ilike(pattern, escape="\\"),
+                        Project.description.ilike(pattern, escape="\\"),
+                        Project.objectives.ilike(pattern, escape="\\"),
+                    ),
+                ).exists()
+                matches.extend((
+                    Team.name.ilike(pattern, escape="\\"),
+                    Team.description.ilike(pattern, escape="\\"),
+                    project_match,
+                ))
+            query = query.where(or_(*matches))
+        teams = list(
+            self.db.scalars(
+                query.order_by(Team.name, Team.id)
+                .offset((params.page - 1) * params.limit)
+                .limit(params.limit)
+            )
+        )
+        if not teams:
+            return _result([], "No matching active public research teams are currently available.")
+        team_ids = [team.id for team in teams]
+        member_counts = dict(self.db.execute(
+            select(TeamMembership.team_id, func.count(TeamMembership.user_id))
+            .where(
+                TeamMembership.team_id.in_(team_ids),
+                TeamMembership.status == TeamMembershipStatus.ACTIVE,
+            )
+            .group_by(TeamMembership.team_id)
+        ).all())
+        project_rows = self.db.execute(
+            select(Project.team_id, Project.title)
+            .where(
+                Project.team_id.in_(team_ids),
+                Project.project_type.ilike("%research%"),
+            )
+            .order_by(Project.title)
+        ).all()
+        titles_by_team: dict[UUID, list[str]] = {team_id: [] for team_id in team_ids}
+        for team_id, title in project_rows:
+            titles_by_team[team_id].append(title)
+        return _result([
+            ResearchTeamData(
+                id=team.id,
+                name=team.name,
+                description=team.description,
+                active_member_count=member_counts.get(team.id, 0),
+                research_project_titles=titles_by_team[team.id],
+            )
+            for team in teams
+        ])
+
     def get_available_opportunities(self, arguments: OpportunityListInput | dict[str, Any] | None = None) -> dict[str, Any]:
         params = _input(OpportunityListInput, arguments)
         records = OpportunityService(self.db).list_public(self.actor, _page(params), params.opportunity_type)
@@ -311,12 +410,47 @@ class AIToolsService:
         return _result(results, None if results else "No published research projects are currently available.")
 
     def retrieve_knowledge_resources(self, arguments: ResourceQueryInput | dict[str, Any]) -> dict[str, Any]:
-        _input(ResourceQueryInput, arguments)
-        return _result([], "Knowledge resource persistence is not implemented; no resources can be retrieved.")
+        params = _input(ResourceQueryInput, arguments)
+        terms = self._terms(params.query)
+        query = (
+            select(Resource)
+            .outerjoin(Resource.skills)
+            .options(selectinload(Resource.skills))
+            .distinct()
+        )
+        if terms:
+            query = query.where(or_(*[
+                or_(
+                    Resource.title.ilike(f"%{self._escape_like(term)}%", escape="\\"),
+                    Resource.description.ilike(f"%{self._escape_like(term)}%", escape="\\"),
+                    Skill.name.ilike(f"%{self._escape_like(term)}%", escape="\\"),
+                )
+                for term in terms
+            ]))
+        records = self.db.scalars(
+            query.order_by(Resource.title, Resource.id)
+            .offset((params.page - 1) * params.limit)
+            .limit(params.limit)
+        )
+        data = [
+            ResourceData(
+                id=item.id,
+                title=item.title,
+                description=item.description,
+                url=item.url,
+                difficulty=item.difficulty,
+                skills=[skill.name for skill in item.skills],
+            )
+            for item in records
+        ]
+        return _result(data)
 
     def semantic_search_resources(self, arguments: ResourceQueryInput | dict[str, Any]) -> dict[str, Any]:
         _input(ResourceQueryInput, arguments)
-        return _result([], "Semantic search is unavailable: resource storage, embeddings, and vector index are not implemented.")
+        return _result(
+            [],
+            "Semantic search is unavailable because no embeddings or vector index are configured; use keyword-based resource retrieval.",
+        )
 
     def search_learning_resources(self, arguments: ResourceQueryInput | dict[str, Any]) -> dict[str, Any]:
         params = _input(ResourceQueryInput, arguments)

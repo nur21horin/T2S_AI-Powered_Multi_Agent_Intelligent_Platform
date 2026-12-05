@@ -3,8 +3,8 @@ import json
 import uuid
 from typing import Any, Optional
 
-from AI.agents.base import BaseAgent
-from AI.exceptions import AgentError, ValidationError
+from AI.agents.platform_agent import PlatformAgent, PlatformToolCaller
+from AI.exceptions import AgentError, ToolError, ValidationError
 from AI.prompts.profile_skill import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from AI.schemas.profile_skill import (
     ProfileAnalysisResult,
@@ -14,7 +14,7 @@ from AI.schemas.profile_skill import (
 )
 
 
-class ProfileSkillAgent(BaseAgent):
+class ProfileSkillAgent(PlatformAgent):
     """Agent for analyzing student profiles and skills."""
 
     agent_name = "ProfileSkillAgent"
@@ -27,9 +27,11 @@ class ProfileSkillAgent(BaseAgent):
         provider_name: Optional[str] = None,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        platform_tools: Optional[PlatformToolCaller] = None,
         **kwargs
     ):
         super().__init__(
+            platform_tools=platform_tools,
             llm_provider=llm_provider,
             provider_name=provider_name,
             temperature=temperature,
@@ -99,9 +101,34 @@ class ProfileSkillAgent(BaseAgent):
     def _process(self, request: ProfileSkillRequest) -> ProfileAnalysisResult:
         """Process structured request and return structured result."""
         # Build user prompt
-        structured_data = "Not provided"
+        structured_data: str | dict[str, Any] = "Not provided"
         if request.structured_profile:
-            structured_data = request.structured_profile.model_dump_json(indent=2)
+            structured_data = request.structured_profile.model_dump(mode="json")
+
+        if self._platform_tools is not None:
+            saved_profile: dict[str, Any] | None = None
+            try:
+                profile_data, _ = self._call_tool("get_student_profile")
+                if isinstance(profile_data, dict):
+                    saved_profile = {
+                        "profile_type": profile_data.get("profile_type"),
+                        "profile": profile_data.get("profile")
+                        if isinstance(profile_data.get("profile"), dict)
+                        else None,
+                    }
+            except ToolError as exc:
+                if exc.details.get("code") != "not_found":
+                    raise
+            skills_data, _ = self._call_tool("get_student_skills")
+            saved_skills = {
+                "skills": skills_data.get("skills", []),
+                "interests": skills_data.get("interests", []),
+            } if isinstance(skills_data, dict) else {"skills": [], "interests": []}
+            structured_data = json.dumps({
+                "user_provided": structured_data,
+                "authenticated_saved_profile": saved_profile,
+                "authenticated_saved_skills_and_interests": saved_skills,
+            }, ensure_ascii=False, indent=2)
         
         career_goal = "Not specified"
         if request.structured_profile and request.structured_profile.career_goal:
@@ -115,7 +142,11 @@ class ProfileSkillAgent(BaseAgent):
         
         user_prompt = USER_PROMPT_TEMPLATE.format(
             raw_profile=request.student_profile,
-            structured_profile=structured_data,
+            structured_profile=(
+                structured_data
+                if isinstance(structured_data, str)
+                else json.dumps(structured_data, ensure_ascii=False, indent=2)
+            ),
             career_goal=career_goal
         )
         

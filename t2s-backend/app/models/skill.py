@@ -14,6 +14,10 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     normalized_name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
     users: Mapped[list["UserSkill"]] = relationship(back_populates="skill", cascade="all, delete-orphan")
+    resources: Mapped[list["Resource"]] = relationship(
+        secondary="resource_skills",
+        back_populates="skills",
+    )
 
 
 class UserSkill(Base):

@@ -27,6 +27,7 @@ class TeamMatchingRequest(BaseRequest):
     project_context: str | None = Field(default=None, max_length=2000)
     required_skills: list[str] = Field(default_factory=list, max_length=20)
     max_candidates: int = Field(default=5, ge=1, le=20)
+    research_team_search: bool = False
 
     @model_validator(mode="after")
     def require_matching_context(self):
@@ -56,6 +57,7 @@ class CareerDraft(StrictModel):
     skill_gaps: list[str] = Field(default_factory=list, max_length=20)
     roadmap: list[str] = Field(default_factory=list, max_length=12)
     opportunities: list[CareerOpportunity] = Field(default_factory=list, max_length=20)
+    draft_content: str | None = Field(default=None, max_length=10000)
 
 
 class CareerRecommendation(StrictModel):
@@ -75,6 +77,7 @@ class CareerResponse(StrictModel):
     roadmap: list[str]
     opportunities: list[CareerRecommendation]
     data_limitations: list[str] = Field(default_factory=list)
+    draft_content: str | None = None
 
 
 class ResearchOpportunityDraft(StrictModel):
@@ -127,10 +130,19 @@ class TeammateRecommendation(StrictModel):
     rationale: str
 
 
+class ResearchTeamRecommendation(StrictModel):
+    team_id: UUID
+    name: str
+    description: str | None = None
+    active_member_count: int
+    research_project_titles: list[str]
+
+
 class TeamMatchingResponse(StrictModel):
     team_assessment: str
     required_skills: list[str]
     candidates: list[TeammateRecommendation]
+    research_teams: list[ResearchTeamRecommendation] = Field(default_factory=list)
     data_limitations: list[str] = Field(default_factory=list)
 
 
@@ -175,6 +187,15 @@ class CandidateToolData(BaseModel):
     department: str | None = None
     skills: list[str] = Field(default_factory=list)
     matching_skills: list[str] = Field(default_factory=list)
+
+
+class ResearchTeamToolData(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: UUID
+    name: str
+    description: str | None = None
+    active_member_count: int = Field(ge=0)
+    research_project_titles: list[str] = Field(default_factory=list)
 
 
 class ProjectToolData(BaseModel):

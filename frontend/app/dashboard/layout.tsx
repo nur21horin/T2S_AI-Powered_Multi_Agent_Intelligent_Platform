@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { apiRequest, ApiError, logout, type User } from "@/lib/api";
 
 const navigation = [
@@ -21,6 +21,16 @@ const navigation = [
 ];
 
 export default function DashboardLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#080b14]" aria-busy="true" />}>
+      <DashboardLayoutContent>{children}</DashboardLayoutContent>
+    </Suspense>
+  );
+}
+
+function DashboardLayoutContent({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
@@ -58,7 +68,13 @@ export default function DashboardLayout({
   }, [router]);
 
   const links = roleHref
-    ? [...navigation, { label: `${user?.role ?? ""} Workspace`, href: roleHref, icon: "◉" }]
+    ? [
+        ...navigation,
+        ...(user?.role.toLowerCase() === "student"
+          ? [{ label: "Mentorship", href: "/dashboard/mentorship", icon: "◎" }]
+          : []),
+        { label: `${user?.role ?? ""} Workspace`, href: roleHref, icon: "◉" },
+      ]
     : navigation;
 
   async function signOut() {

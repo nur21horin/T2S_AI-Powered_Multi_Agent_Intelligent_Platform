@@ -130,7 +130,7 @@ class TaskService:
             RoomMembership.user_id == actor.id,
             RoomMembership.is_active.is_(True),
         ))
-        if room.visibility.value == "PRIVATE" and member is None:
+        if room.visibility.value == "PRIVATE" and member is None and room.owner_id != actor.id:
             raise NotFoundError("Room not found.")
         return room
 

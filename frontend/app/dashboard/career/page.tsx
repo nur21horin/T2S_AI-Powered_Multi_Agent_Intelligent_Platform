@@ -3,7 +3,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiRequest, type Opportunity } from "@/lib/api";
+import {
+  apiRequest,
+  type CareerGuidance,
+  type Opportunity,
+  type User,
+} from "@/lib/api";
 type Application = { opportunity_id: string; status: string };
 
 export default function CareerPage() {
@@ -11,16 +16,27 @@ export default function CareerPage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [savedOpportunities, setSavedOpportunities] = useState<string[]>([]);
   const [applications, setApplications] = useState<string[]>([]);
+  const [guidance, setGuidance] = useState<CareerGuidance[]>([]);
+  const [isStudent, setIsStudent] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    Promise.all([
-      apiRequest<Opportunity[]>("/opportunities?limit=100"),
-      apiRequest<Application[]>("/opportunities/applications/me?limit=100"),
-    ]).then(([items, mine]) => {
+    apiRequest<User>("/auth/me").then(async (currentUser) => {
+      const student = currentUser.role.toUpperCase() === "STUDENT";
+      setIsStudent(student);
+      const [items, mine] = await Promise.all([
+        apiRequest<Opportunity[]>("/opportunities?limit=100"),
+        apiRequest<Application[]>("/opportunities/applications/me?limit=100"),
+      ]);
       setOpportunities(items.filter((item) => item.status === "PUBLISHED"));
       setApplications(mine.map((item) => item.opportunity_id));
+      if (student) {
+        const publishedGuidance = await apiRequest<CareerGuidance[]>(
+          "/alumni/guidance?limit=100",
+        );
+        setGuidance(publishedGuidance);
+      }
     }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load career opportunities."));
   }, []);
 
@@ -82,7 +98,7 @@ export default function CareerPage() {
 
       {/* Tabs */}
       <section className="flex flex-wrap gap-2 border-b border-white/10 pb-4">
-        {["Career Paths", "Opportunities", "My Saved Items"].map((tab) => (
+        {["Career Paths", "Opportunities", "My Saved Items", ...(isStudent ? ["Career Guidance", "Mentorship"] : [])].map((tab) => (
           <button
             key={tab}
             type="button"
@@ -177,6 +193,36 @@ export default function CareerPage() {
       )}
 
       {/* Saved items */}
+      {activeTab === "Career Guidance" && isStudent && (
+        <section className="space-y-5">
+          <div>
+            <h2 className="text-xl font-semibold">Alumni career guidance</h2>
+            <p className="mt-1 text-sm text-gray-400">Published advice from alumni. These posts are stored in the platform database.</p>
+          </div>
+          {guidance.map((item) => (
+            <article key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
+              <span className="rounded-full bg-cyan-400/10 px-3 py-1 text-xs text-cyan-300">{item.topic.replaceAll("_", " ")}</span>
+              <h3 className="mt-4 text-lg font-semibold">{item.title}</h3>
+              <p className="mt-1 text-xs text-gray-500">Shared by {item.alumni_name}</p>
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-gray-300">{item.content}</p>
+            </article>
+          ))}
+          {!guidance.length && <p className="text-sm text-gray-500">No published guidance is available yet.</p>}
+        </section>
+      )}
+
+      {activeTab === "Mentorship" && isStudent && (
+        <section className="rounded-2xl border border-white/10 bg-white/[0.035] p-6">
+          <h2 className="text-xl font-semibold">Alumni Mentorship</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+            Browse alumni profiles, filter by their experience and skills, send a personal request, and keep track of decisions from your mentorship workspace.
+          </p>
+          <Link href="/dashboard/mentorship" className="mt-5 inline-flex rounded-xl bg-violet-500 px-5 py-3 text-sm font-medium hover:bg-violet-600">
+            Open alumni directory →
+          </Link>
+        </section>
+      )}
+
       {activeTab === "My Saved Items" && (
         <section className="space-y-5">
           <h2 className="text-xl font-semibold">My Saved Items</h2>

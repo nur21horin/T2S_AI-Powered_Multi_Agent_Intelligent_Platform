@@ -38,6 +38,11 @@ export default function AIChat() {
 
   useEffect(() => {
     setAuthenticated(hasAccessToken());
+    const initialPrompt = window.sessionStorage.getItem("t2s_ai_initial_prompt");
+    if (initialPrompt) {
+      setDraft(initialPrompt);
+      window.sessionStorage.removeItem("t2s_ai_initial_prompt");
+    }
     const savedConversationId = window.sessionStorage.getItem("t2s_ai_conversation_id");
     setConversationId(savedConversationId);
     if (savedConversationId && hasAccessToken()) {
@@ -177,7 +182,7 @@ export default function AIChat() {
               The assistant can bring together relevant T2S specialists and show which agents contributed.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              {["Help me plan my career", "Suggest research opportunities", "How can I build a balanced team?"].map((suggestion) => (
+              {["Help me plan my career", "Suggest research opportunities", "Find an actual research team", "How can I build a balanced team?"].map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"

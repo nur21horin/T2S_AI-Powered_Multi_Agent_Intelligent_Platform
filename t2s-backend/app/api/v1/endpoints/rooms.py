@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.models.user import User
-from app.schemas.room import MembershipRead, MembershipRequestRead, RoomCreate, RoomRead, RoomUpdate
+from app.schemas.room import MembershipRead, MembershipRequestRead, MembershipRoleUpdate, RoomCreate, RoomRead, RoomUpdate
 from app.security.permissions import Permission, require_permission
 from app.services.room_service import RoomService
 
@@ -59,6 +59,11 @@ def request_join(room_id: UUID, user: Annotated[User, Depends(get_current_user)]
     return RoomService(db).request_join(user, room_id)
 
 
+@router.post("/{room_id}/membership", response_model=MembershipRead, status_code=status.HTTP_201_CREATED)
+def join_public_room(room_id: UUID, user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
+    return RoomService(db).join_public(user, room_id)
+
+
 @router.post("/{room_id}/join-requests/{request_id}/approve", response_model=MembershipRequestRead)
 def approve_request(room_id: UUID, request_id: UUID, user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
     return RoomService(db).decide_request(user, room_id, request_id, True)
@@ -88,4 +93,15 @@ def cancel_request(room_id: UUID, request_id: UUID, user: Annotated[User, Depend
 @router.delete("/{room_id}/membership", status_code=status.HTTP_204_NO_CONTENT)
 def leave_room(room_id: UUID, user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
     RoomService(db).leave(user, room_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch("/{room_id}/members/{member_id}", response_model=MembershipRead)
+def update_member_role(room_id: UUID, member_id: UUID, data: MembershipRoleUpdate, user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
+    return RoomService(db).update_member_role(user, room_id, member_id, data.role)
+
+
+@router.delete("/{room_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_member(room_id: UUID, member_id: UUID, user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
+    RoomService(db).remove_member(user, room_id, member_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

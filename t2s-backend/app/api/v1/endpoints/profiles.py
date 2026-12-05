@@ -18,6 +18,8 @@ def _profile_response(profile, kind: str, *, public: bool = False) -> dict:
     data = {column.name: getattr(profile, column.name) for column in profile.__table__.columns}
     if public:
         allowed = {"id", "user_id", "created_at", "updated_at", "department", "bio", "introduction", "areas_of_expertise", "research_interests", "current_professional_field"}
+        if kind == "student":
+            allowed.update({"academic_year", "graduation_year", "cgpa"})
         data = {key: value for key, value in data.items() if key in allowed}
     data["profile_type"] = kind
     data["user_id"] = str(data["user_id"])
@@ -49,6 +51,11 @@ def get_profile(user_id: UUID, user: Annotated[User, Depends(get_current_user)],
 @router.put("/me/skills", response_model=list[NamedItemRead])
 def add_skills(data: NamedItemsUpdate, user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
     return SkillService(db).set_skills(user, data.names)
+
+
+@router.get("/me/skills", response_model=list[NamedItemRead])
+def get_skills(user: Annotated[User, Depends(get_current_user)], db: Annotated[Session, Depends(get_db)]):
+    return SkillService(db).get_skills(user)
 
 
 @router.delete("/me/skills/{skill_id}", status_code=status.HTTP_204_NO_CONTENT)

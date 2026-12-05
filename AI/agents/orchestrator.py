@@ -126,6 +126,10 @@ class Orchestrator(BaseAgent):
             r"learning progress|my progress|what to study next)\b", re.IGNORECASE,
         ),
     }
+    _RESEARCH_TEAM_PATTERN = re.compile(
+        r"\b(?:research(?:\s+(?:team|group|lab)s?)|(?:team|group|lab)s?\s+(?:for|about|doing)\s+research)\b",
+        re.IGNORECASE,
+    )
     _FOLLOW_UP_PATTERN = re.compile(
         r"\b(that|it|those|them|this|more|continue|go on|what about|how about|"
         r"tell me more|expand on|which skills|what skills should i (?:build|learn))\b",
@@ -187,8 +191,12 @@ class Orchestrator(BaseAgent):
         }):
             raise TypeError("platform_tools is required to construct platform-backed specialist agents.")
         defaults = {
-            "ProfileSkillAgent": lambda: ProfileSkillAgent(llm_provider=self.llm),
-            "TaskAgent": lambda: TaskAgent(llm_provider=self.llm),
+            "ProfileSkillAgent": lambda: ProfileSkillAgent(
+                platform_tools=platform_tools, llm_provider=self.llm
+            ),
+            "TaskAgent": lambda: TaskAgent(
+                platform_tools=platform_tools, llm_provider=self.llm
+            ),
             "CareerAgent": lambda: CareerAgent(platform_tools, llm_provider=self.llm),
             "ResearchAgent": lambda: ResearchAgent(platform_tools, llm_provider=self.llm),
             "TeamMatchingAgent": lambda: TeamMatchingAgent(platform_tools, llm_provider=self.llm),
@@ -292,6 +300,8 @@ class Orchestrator(BaseAgent):
         elif not names:
             inferred = self._infer_intents(request.query, request.conversation)
             names = list(dict.fromkeys(item.value for item in inferred))
+        if self._RESEARCH_TEAM_PATTERN.search(request.query):
+            names = [AgentName.TEAM.value]
         if not names:
             return OrchestratorResponse(
                 success=False,
@@ -336,7 +346,30 @@ class Orchestrator(BaseAgent):
                     )
 
         successful = [item for item in outcomes if item.success]
-        summary = self._aggregate(request.query, successful, outcomes)
+        if self._RESEARCH_TEAM_PATTERN.search(request.query) and successful:
+            result = successful[0].result
+            teams = result.get("research_teams", []) if isinstance(result, dict) else []
+            if teams:
+                details = []
+                for team in teams:
+                    if not isinstance(team, dict):
+                        continue
+                    projects = team.get("research_project_titles", [])
+                    details.append(
+                        f"- {team.get('name', 'Listed research team')} "
+                        f"({team.get('active_member_count', 0)} active members)"
+                        + (f"; projects: {', '.join(projects)}" if projects else "")
+                    )
+                summary = (
+                    "Active public research teams returned by the platform database:\n"
+                    + "\n".join(details)
+                    if details
+                    else "No matching active public research teams are currently listed in the platform database."
+                )
+            else:
+                summary = "No matching active public research teams are currently listed in the platform database."
+        else:
+            summary = self._aggregate(request.query, successful, outcomes)
         return OrchestratorResponse(
             success=bool(successful),
             response=summary,
@@ -360,6 +393,8 @@ class Orchestrator(BaseAgent):
         for turn in reversed(conversation):
             if turn.role != "user":
                 continue
+            if cls._RESEARCH_TEAM_PATTERN.search(turn.content):
+                return [AgentName.TEAM]
             prior_agents = [
                 agent for agent, pattern in cls._INTENT_PATTERNS.items()
                 if pattern.search(turn.content)
@@ -384,6 +419,8 @@ class Orchestrator(BaseAgent):
             inherited = cls._prior_user_intents(conversation)
             if inherited:
                 return inherited
+        if cls._RESEARCH_TEAM_PATTERN.search(query):
+            return [AgentName.TEAM]
         return [
             agent for agent, pattern in cls._INTENT_PATTERNS.items()
             if pattern.search(query)
@@ -451,6 +488,7 @@ class Orchestrator(BaseAgent):
             return self.agents[name].match(TeamMatchingRequest(
                 project_context=project_context,
                 required_skills=plan.required_skills,
+                research_team_search=bool(self._RESEARCH_TEAM_PATTERN.search(request.query)),
                 context={"conversation": context, "query": request.query},
             ))
         if name == "KnowledgeAgent":

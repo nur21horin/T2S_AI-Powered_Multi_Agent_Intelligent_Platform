@@ -6,7 +6,8 @@ from AI.exceptions import ValidationError as AgentValidationError
 from AI.prompts.specialists import TEAM_MATCHING_SYSTEM_PROMPT
 from AI.schemas.base import BaseRequest
 from AI.schemas.specialists import (
-    CandidateToolData, ProjectToolData, StudentSkillsToolData,
+    CandidateToolData, ProjectToolData, ResearchTeamRecommendation,
+    ResearchTeamToolData, StudentSkillsToolData,
     RequiredSkills, TeamMatchingDraft, TeamMatchingRequest, TeamMatchingResponse,
     TeammateRecommendation,
 )
@@ -23,6 +24,39 @@ class TeamMatchingAgent(PlatformAgent):
     def _process(self, request: BaseRequest) -> TeamMatchingResponse:
         if not isinstance(request, TeamMatchingRequest):
             raise AgentValidationError("TeamMatchingAgent requires a TeamMatchingRequest.", field="request")
+        if request.research_team_search:
+            team_data, team_note = self._call_tool(
+                "search_research_teams",
+                {
+                    "query": request.context.get("query", request.project_context or "")[:160],
+                    "page": 1,
+                    "limit": 20,
+                },
+            )
+            teams = [
+                ResearchTeamToolData.model_validate(item)
+                for item in self._records(team_data, tool_name="search_research_teams")
+            ]
+            return TeamMatchingResponse(
+                team_assessment=(
+                    f"Found {len(teams)} active public research team(s) in the platform database."
+                    if teams
+                    else "No matching active public research teams are currently listed in the platform database."
+                ),
+                required_skills=[],
+                candidates=[],
+                research_teams=[
+                    ResearchTeamRecommendation(
+                        team_id=team.id,
+                        name=team.name,
+                        description=team.description,
+                        active_member_count=team.active_member_count,
+                        research_project_titles=team.research_project_titles,
+                    )
+                    for team in teams
+                ],
+                data_limitations=[team_note] if team_note else [],
+            )
         own_data, own_note = self._call_tool("get_student_skills")
         own = StudentSkillsToolData.model_validate(own_data)
         required = request.required_skills[:]

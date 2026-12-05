@@ -26,6 +26,7 @@ The JSON structure must include:
 
 GUIDELINES:
 - Base assessments ONLY on information provided in the profile
+- When authenticated saved platform data is supplied, treat it as verified profile evidence and distinguish it from user-provided text
 - Do NOT invent skills, experiences, or achievements not mentioned
 - Distinguish clearly between provided information and your recommendations
 - Proficiency levels: beginner, intermediate, advanced, expert

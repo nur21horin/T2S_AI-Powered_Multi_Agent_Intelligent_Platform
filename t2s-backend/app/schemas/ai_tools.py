@@ -69,6 +69,26 @@ class CandidateSearchInput(PageInput):
         return self
 
 
+class ResearchTeamSearchInput(PageInput):
+    query: str | None = Field(default=None, min_length=1, max_length=160)
+    skills: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("query")
+    @classmethod
+    def trim_query(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("query must contain non-whitespace characters")
+        return value.strip() if value is not None else None
+
+    @field_validator("skills")
+    @classmethod
+    def validate_skills(cls, values):
+        result = [value.strip() for value in values]
+        if any(not value or len(value) > 80 for value in result):
+            raise ValueError("skills must be non-empty and at most 80 characters")
+        return result
+
+
 class ProjectInput(ToolInput):
     project_id: UUID
 
@@ -180,6 +200,14 @@ class CandidateData(BaseModel):
     matching_skills: list[str]
 
 
+class ResearchTeamData(BaseModel):
+    id: UUID
+    name: str
+    description: str | None = None
+    active_member_count: int
+    research_project_titles: list[str] = Field(default_factory=list)
+
+
 class TaskData(BaseModel):
     id: UUID
     room_id: UUID
@@ -218,6 +246,8 @@ class ResourceData(BaseModel):
     title: str
     description: str | None = None
     url: str | None = None
+    difficulty: str | None = None
+    skills: list[str] = Field(default_factory=list)
 
 
 class ProgressData(ProgressRead):

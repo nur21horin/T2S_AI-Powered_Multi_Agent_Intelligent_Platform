@@ -80,7 +80,17 @@ export default function StudentDashboard() {
         </div>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Link
+          href="/dashboard/mentorship"
+          className="rounded-2xl border border-violet-400/30 bg-violet-400/[0.05] p-5 transition hover:border-violet-400/60"
+        >
+          <h2 className="font-semibold">Alumni Mentorship →</h2>
+          <p className="mt-2 text-sm text-gray-400">
+            Find alumni mentors, request guidance, and track your requests.
+          </p>
+        </Link>
+
         <Link
           href="/dashboard/tasks"
           className="rounded-2xl border border-white/10 p-5 transition hover:border-cyan-400/50"
