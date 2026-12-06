@@ -67,7 +67,7 @@ export default function TasksPage() {
   return (
     <div className="space-y-8">
       <div>
-        <p className="text-sm text-cyan-300">LEARNING MANAGEMENT</p>
+        <p className="text-sm text-teal-300">LEARNING MANAGEMENT</p>
         <h1 className="mt-2 text-3xl font-bold">Tasks & Assignments</h1>
         <p className="mt-2 text-gray-400">Assignments are loaded from rooms you own or have joined. Submit your work through the T2S task service.</p>
       </div>
@@ -91,6 +91,7 @@ export default function TasksPage() {
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
         <h2 className="text-xl font-semibold">My Assignments</h2>
         <div className="mt-5 space-y-4">
+<<<<<<< HEAD
           {tasks.map((task) => {
             const submission = submissions[task.id];
             const canSubmit = task.status === "PUBLISHED" && (!submission || task.allow_resubmission);
@@ -114,6 +115,44 @@ export default function TasksPage() {
             );
           })}
           {tasks.length === 0 && !error && <p className="rounded-xl border border-white/10 p-6 text-center text-sm text-gray-400">No tasks are currently available in your rooms.</p>}
+=======
+          <div className="rounded-xl border border-white/10 p-4">
+            <h3 className="font-semibold">Build a React Portfolio</h3>
+            <p className="mt-2 text-sm text-gray-400">
+              Create a responsive portfolio using React.
+            </p>
+            <p className="mt-2 text-xs text-gray-500">
+              Deadline: November 12, 2026
+            </p>
+
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="mt-4 rounded-lg border border-white/10 bg-[#073b36] px-4 py-2 text-white"
+            >
+              <option>Pending</option>
+              <option>In Progress</option>
+              <option>Completed</option>
+            </select>
+
+            <p className="mt-3 text-sm text-teal-300">
+              Current status: {status}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/10 p-4">
+            <h3 className="font-semibold">Python Data Analysis</h3>
+            <p className="mt-2 text-sm text-gray-400">
+              Analyze a dataset and present your findings.
+            </p>
+            <p className="mt-2 text-xs text-gray-500">
+              Deadline: November 15, 2026
+            </p>
+            <span className="mt-3 inline-block text-sm text-yellow-400">
+              Pending
+            </span>
+          </div>
+>>>>>>> origin/main
         </div>
       </div>
     </div>

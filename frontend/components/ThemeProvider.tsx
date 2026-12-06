@@ -1,5 +1,6 @@
 "use client";
 
+<<<<<<< HEAD
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 type Theme = "light" | "dark";
@@ -18,10 +19,29 @@ export function ThemeProvider({
       document.documentElement.dataset.theme === "light" ? "light" : "dark";
     setTheme(currentTheme);
     document.documentElement.classList.add("theme-ready");
+=======
+import { createContext, useContext, useEffect, useState } from "react";
+
+type Theme = "night" | "light";
+const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void }>({
+  theme: "night",
+  toggleTheme: () => {},
+});
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setTheme] = useState<Theme>("night");
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("t2s-theme");
+    const initial: Theme = saved === "light" ? "light" : "night";
+    setTheme(initial);
+    document.documentElement.dataset.theme = initial;
+>>>>>>> origin/main
   }, []);
 
   function toggleTheme() {
     setTheme((current) => {
+<<<<<<< HEAD
       const next = current === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
       document.documentElement.style.colorScheme = next;
@@ -30,10 +50,16 @@ export function ThemeProvider({
       } catch {
         // The current page still changes theme when storage is unavailable.
       }
+=======
+      const next = current === "night" ? "light" : "night";
+      document.documentElement.dataset.theme = next;
+      window.localStorage.setItem("t2s-theme", next);
+>>>>>>> origin/main
       return next;
     });
   }
 
+<<<<<<< HEAD
   const value = useMemo(() => ({ theme, toggleTheme }), [theme]);
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
@@ -81,10 +107,22 @@ export function ThemeToggle({ floating = false }: { floating?: boolean }) {
   const { theme, toggleTheme } = context;
   const isLight = theme === "light";
 
+=======
+  return (
+    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export function ThemeToggle({ className = "" }: { className?: string }) {
+  const { theme, toggleTheme } = useContext(ThemeContext);
+>>>>>>> origin/main
   return (
     <button
       type="button"
       onClick={toggleTheme}
+<<<<<<< HEAD
       aria-label={`Switch to ${isLight ? "dark" : "light"} mode`}
       title={`Switch to ${isLight ? "dark" : "light"} mode`}
       aria-pressed={isLight}
@@ -105,3 +143,14 @@ export function GlobalThemeControls({
     </ThemeProvider>
   );
 }
+=======
+      aria-label={`Switch to ${theme === "night" ? "light" : "night"} mode`}
+      title={`Switch to ${theme === "night" ? "light" : "night"} mode`}
+      className={`theme-toggle ${className}`}
+    >
+      <span aria-hidden="true">{theme === "night" ? "N" : "L"}</span>
+      <span>{theme === "night" ? "Light mode" : "Night mode"}</span>
+    </button>
+  );
+}
+>>>>>>> origin/main
