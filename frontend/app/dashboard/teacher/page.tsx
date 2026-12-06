@@ -1,11 +1,39 @@
+﻿
+"use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { apiRequest, type Room, type Task } from "@/lib/api";
+
+type TaskOverview = Task & { roomName: string; reviewCount: number };
 
 export default function TeacherDashboard() {
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [tasks, setTasks] = useState<TaskOverview[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const owned = await apiRequest<Room[]>("/rooms/owned");
+        const grouped = await Promise.all(owned.map(async (room) => ({ room, tasks: await apiRequest<Task[]>(`/rooms/${room.id}/tasks?limit=100`) })));
+        const rows = await Promise.all(grouped.flatMap(({ room, tasks: roomTasks }) => roomTasks.map(async (task) => {
+          let reviewCount = 0;
+          try {
+            const submissions = await apiRequest<{ status: string }[]>(`/tasks/${task.id}/submissions`);
+            reviewCount = submissions.filter((submission) => submission.status !== "EVALUATED").length;
+          } catch { /* Submission review is permission-limited by the backend. */ }
+          return { ...task, roomName: room.name, reviewCount };
+        })));
+        if (active) { setRooms(owned); setTasks(rows); }
+      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : "Could not load teaching data."); }
+    })();
+    return () => { active = false; };
+  }, []);
   const stats = [
-    { label: "Active tasks", value: "08" },
-    { label: "Students", value: "54" },
-    { label: "Submissions to review", value: "11" },
+    { label: "Published tasks", value: tasks.filter((task) => task.status === "PUBLISHED").length },
+    { label: "Rooms managed", value: rooms.length },
+    { label: "Submissions to review", value: tasks.reduce((sum, task) => sum + task.reviewCount, 0) },
   ];
 
   return (
@@ -19,6 +47,7 @@ export default function TeacherDashboard() {
           Organize learning activities and support student development.
         </p>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
 
       <section className="grid gap-4 sm:grid-cols-3">
         {stats.map((stat) => (
@@ -35,25 +64,27 @@ export default function TeacherDashboard() {
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
         <h2 className="text-xl font-semibold">Task overview</h2>
         <p className="mt-2 text-sm text-gray-400">
-          Example teaching activities
+          Tasks in rooms you own. Submission counts appear where your account can review submissions.
         </p>
 
         <div className="mt-5 space-y-3">
-          {[
-            { title: "React fundamentals", count: 24 },
-            { title: "Data analysis project", count: 18 },
-            { title: "Research proposal", count: 12 },
-          ].map((task) => (
+          {tasks.map((task) => (
             <div
+<<<<<<< HEAD
+              key={task.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/5 bg-[#0c1120] p-4"
+=======
               key={task.title}
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/5 bg-[#073b36] p-4"
+>>>>>>> origin/main
             >
-              <p className="font-medium">{task.title}</p>
+              <p className="font-medium">{task.title} <span className="text-xs text-gray-500">· {task.roomName}</span></p>
               <span className="text-sm text-gray-400">
-                {task.count} students
+                {task.reviewCount} submissions to review · {task.status}
               </span>
             </div>
           ))}
+          {tasks.length === 0 && !error && <p className="text-sm text-gray-400">No tasks are currently available in rooms you own.</p>}
         </div>
       </section>
 

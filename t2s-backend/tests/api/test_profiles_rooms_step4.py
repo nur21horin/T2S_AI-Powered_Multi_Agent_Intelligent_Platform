@@ -73,7 +73,7 @@ def test_room_membership_request_approval_and_owner_protection(db_client):
     owner = _user(db_client, UserRole.TEACHER)
     member = _user(db_client, UserRole.STUDENT)
     owner_headers, member_headers = _headers(db_client, owner), _headers(db_client, member)
-    room = db_client.post("/api/v1/rooms", json={"name": f"Room {uuid4().hex}"}, headers=owner_headers).json()
+    room = db_client.post("/api/v1/rooms", json={"name": f"Room {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True}, headers=owner_headers).json()
     request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=member_headers)
     assert request.status_code == 201
     duplicate = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=member_headers)
@@ -97,8 +97,8 @@ def test_request_cancellation_is_bound_to_room_path(db_client):
     owner = _user(db_client, UserRole.TEACHER)
     member = _user(db_client, UserRole.STUDENT)
     owner_headers, member_headers = _headers(db_client, owner), _headers(db_client, member)
-    room_a = db_client.post("/api/v1/rooms", json={"name": f"Room A {uuid4().hex}"}, headers=owner_headers).json()
-    room_b = db_client.post("/api/v1/rooms", json={"name": f"Room B {uuid4().hex}"}, headers=owner_headers).json()
+    room_a = db_client.post("/api/v1/rooms", json={"name": f"Room A {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True}, headers=owner_headers).json()
+    room_b = db_client.post("/api/v1/rooms", json={"name": f"Room B {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True}, headers=owner_headers).json()
     request = db_client.post(f"/api/v1/rooms/{room_a['id']}/join-requests", headers=member_headers).json()
 
     wrong_room = db_client.delete(f"/api/v1/rooms/{room_b['id']}/join-requests/{request['id']}", headers=member_headers)
@@ -110,7 +110,7 @@ def test_left_member_can_rejoin_after_new_approval(db_client):
     owner = _user(db_client, UserRole.TEACHER)
     member = _user(db_client, UserRole.STUDENT)
     owner_headers, member_headers = _headers(db_client, owner), _headers(db_client, member)
-    room = db_client.post("/api/v1/rooms", json={"name": f"Rejoin {uuid4().hex}"}, headers=owner_headers).json()
+    room = db_client.post("/api/v1/rooms", json={"name": f"Rejoin {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True}, headers=owner_headers).json()
 
     first = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=member_headers).json()
     assert db_client.post(f"/api/v1/rooms/{room['id']}/join-requests/{first['id']}/approve", headers=owner_headers).status_code == 200
@@ -134,7 +134,142 @@ def test_archived_room_rejects_membership_decisions(db_client):
     owner = _user(db_client, UserRole.TEACHER)
     member = _user(db_client, UserRole.STUDENT)
     owner_headers, member_headers = _headers(db_client, owner), _headers(db_client, member)
-    room = db_client.post("/api/v1/rooms", json={"name": f"Archived {uuid4().hex}"}, headers=owner_headers).json()
+    room = db_client.post("/api/v1/rooms", json={"name": f"Archived {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True}, headers=owner_headers).json()
     request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=member_headers).json()
     assert db_client.post(f"/api/v1/rooms/{room['id']}/archive", headers=owner_headers).status_code == 204
     assert db_client.post(f"/api/v1/rooms/{room['id']}/join-requests/{request['id']}/approve", headers=owner_headers).status_code == 404
+
+
+def test_public_room_join_is_immediate_and_duplicate_membership_is_rejected(db_client):
+    owner = _user(db_client, UserRole.TEACHER)
+    member = _user(db_client, UserRole.STUDENT)
+    owner_headers, member_headers = _headers(db_client, owner), _headers(db_client, member)
+    room = db_client.post(
+        "/api/v1/rooms",
+        json={"name": f"Public {uuid4().hex}", "visibility": "PUBLIC"},
+        headers=owner_headers,
+    ).json()
+
+    joined = db_client.post(f"/api/v1/rooms/{room['id']}/membership", headers=member_headers)
+    assert joined.status_code == 201, joined.text
+    assert joined.json()["role"] == "MEMBER"
+    assert any(item["id"] == room["id"] for item in db_client.get("/api/v1/rooms/joined", headers=member_headers).json())
+
+    duplicate = db_client.post(f"/api/v1/rooms/{room['id']}/membership", headers=member_headers)
+    assert duplicate.status_code == 409
+    memberships = db_client.get(f"/api/v1/rooms/{room['id']}/members", headers=member_headers).json()
+    assert sum(item["user_id"] == str(member.id) for item in memberships) == 1
+
+
+def test_private_discovery_access_and_pending_request_cancellation(db_client):
+    owner = _user(db_client, UserRole.TEACHER)
+    student = _user(db_client, UserRole.STUDENT)
+    owner_headers, student_headers = _headers(db_client, owner), _headers(db_client, student)
+    room = db_client.post(
+        "/api/v1/rooms",
+        json={"name": f"Private {uuid4().hex}", "visibility": "PRIVATE"},
+        headers=owner_headers,
+    ).json()
+
+    assert room["discoverable"] is False
+    assert all(item["id"] != room["id"] for item in db_client.get("/api/v1/rooms", headers=student_headers).json())
+    assert db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=student_headers).status_code == 404
+
+    assert db_client.patch(
+        f"/api/v1/rooms/{room['id']}",
+        json={"discoverable": True},
+        headers=owner_headers,
+    ).status_code == 200
+    assert any(item["id"] == room["id"] for item in db_client.get("/api/v1/rooms", headers=student_headers).json())
+    assert db_client.get(f"/api/v1/rooms/{room['id']}", headers=student_headers).status_code == 404
+    assert db_client.get(f"/api/v1/rooms/{room['id']}/tasks", headers=student_headers).status_code == 404
+
+    request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=student_headers)
+    assert request.status_code == 201
+    assert request.json()["status"] == "PENDING"
+    assert request.json()["user"]["full_name"] == student.full_name
+    assert db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=student_headers).status_code == 409
+    assert db_client.get(f"/api/v1/rooms/{room['id']}/tasks", headers=student_headers).status_code == 404
+
+    cancelled = db_client.delete(
+        f"/api/v1/rooms/{room['id']}/join-requests/{request.json()['id']}",
+        headers=student_headers,
+    )
+    assert cancelled.status_code == 204
+    own_requests = db_client.get("/api/v1/rooms/join-requests/mine", headers=student_headers).json()
+    assert own_requests[0]["status"] == "CANCELLED"
+    assert db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=student_headers).status_code == 201
+
+
+def test_room_admin_can_review_requests_but_cannot_manage_settings(db_client):
+    owner = _user(db_client, UserRole.TEACHER)
+    admin = _user(db_client, UserRole.STUDENT)
+    member = _user(db_client, UserRole.STUDENT)
+    owner_headers, admin_headers, member_headers = (
+        _headers(db_client, owner),
+        _headers(db_client, admin),
+        _headers(db_client, member),
+    )
+    room = db_client.post(
+        "/api/v1/rooms",
+        json={"name": f"Admin room {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True},
+        headers=owner_headers,
+    ).json()
+
+    admin_request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=admin_headers).json()
+    assert db_client.post(
+        f"/api/v1/rooms/{room['id']}/join-requests/{admin_request['id']}/approve",
+        headers=owner_headers,
+    ).status_code == 200
+    promoted = db_client.patch(
+        f"/api/v1/rooms/{room['id']}/members/{admin.id}",
+        json={"role": "ADMIN"},
+        headers=owner_headers,
+    )
+    assert promoted.status_code == 200 and promoted.json()["role"] == "ADMIN"
+
+    request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=member_headers).json()
+    assert db_client.get(f"/api/v1/rooms/{room['id']}/join-requests", headers=admin_headers).status_code == 200
+    approved = db_client.post(
+        f"/api/v1/rooms/{room['id']}/join-requests/{request['id']}/approve",
+        headers=admin_headers,
+    )
+    assert approved.status_code == 200 and approved.json()["status"] == "APPROVED"
+    assert db_client.get(f"/api/v1/rooms/{room['id']}", headers=member_headers).status_code == 200
+    assert db_client.patch(
+        f"/api/v1/rooms/{room['id']}",
+        json={"topic": "Unauthorized"},
+        headers=admin_headers,
+    ).status_code == 403
+
+    removed = db_client.delete(f"/api/v1/rooms/{room['id']}/members/{member.id}", headers=admin_headers)
+    assert removed.status_code == 204
+    assert db_client.get(f"/api/v1/rooms/{room['id']}", headers=member_headers).status_code == 404
+    assert db_client.delete(f"/api/v1/rooms/{room['id']}/membership", headers=admin_headers).status_code == 204
+    assert db_client.get(f"/api/v1/rooms/{room['id']}", headers=admin_headers).status_code == 404
+
+
+def test_owner_can_reject_private_request_and_members_can_leave(db_client):
+    owner = _user(db_client, UserRole.TEACHER)
+    student = _user(db_client, UserRole.STUDENT)
+    owner_headers, student_headers = _headers(db_client, owner), _headers(db_client, student)
+    room = db_client.post(
+        "/api/v1/rooms",
+        json={"name": f"Decision room {uuid4().hex}", "visibility": "PRIVATE", "discoverable": True},
+        headers=owner_headers,
+    ).json()
+    request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=student_headers).json()
+    rejected = db_client.post(
+        f"/api/v1/rooms/{room['id']}/join-requests/{request['id']}/reject",
+        headers=owner_headers,
+    )
+    assert rejected.status_code == 200 and rejected.json()["status"] == "REJECTED"
+    assert db_client.get(f"/api/v1/rooms/{room['id']}", headers=student_headers).status_code == 404
+
+    next_request = db_client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=student_headers).json()
+    assert db_client.post(
+        f"/api/v1/rooms/{room['id']}/join-requests/{next_request['id']}/approve",
+        headers=owner_headers,
+    ).status_code == 200
+    assert db_client.delete(f"/api/v1/rooms/{room['id']}/membership", headers=student_headers).status_code == 204
+    assert db_client.get(f"/api/v1/rooms/{room['id']}", headers=student_headers).status_code == 404

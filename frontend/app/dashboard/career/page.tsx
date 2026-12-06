@@ -1,93 +1,61 @@
-
+﻿
 "use client";
 
-import { useState } from "react";
-
-const careers = [
-  {
-    id: 1,
-    title: "Frontend Developer",
-    category: "Software Development",
-    description: "Build websites and user interfaces using modern frontend technologies.",
-    skills: ["HTML", "CSS", "JavaScript", "React"],
-    match: 85,
-    level: "Beginner friendly",
-  },
-  {
-    id: 2,
-    title: "Backend Developer",
-    category: "Software Development",
-    description: "Develop server-side applications, APIs and database systems.",
-    skills: ["Java", "Spring Boot", "SQL", "REST API"],
-    match: 72,
-    level: "Intermediate",
-  },
-  {
-    id: 3,
-    title: "Data Scientist",
-    category: "Data and AI",
-    description: "Analyze data and build models to discover useful patterns.",
-    skills: ["Python", "Statistics", "SQL", "Machine Learning"],
-    match: 68,
-    level: "Intermediate",
-  },
-  {
-    id: 4,
-    title: "AI / ML Engineer",
-    category: "Data and AI",
-    description: "Develop intelligent applications using machine learning techniques.",
-    skills: ["Python", "Machine Learning", "Deep Learning", "TensorFlow"],
-    match: 60,
-    level: "Advanced",
-  },
-];
-
-const opportunities = [
-  {
-    id: 1,
-    title: "Frontend Development Intern",
-    company: "Example Technology Company",
-    type: "Internship",
-    location: "Dhaka, Bangladesh",
-    category: "Software Development",
-  },
-  {
-    id: 2,
-    title: "Junior Java Developer",
-    company: "Example Software Company",
-    type: "Entry-level",
-    location: "Remote",
-    category: "Software Development",
-  },
-  {
-    id: 3,
-    title: "Data Analyst Intern",
-    company: "Example Data Solutions",
-    type: "Internship",
-    location: "Dhaka, Bangladesh",
-    category: "Data and AI",
-  },
-];
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import {
+  apiRequest,
+  type CareerGuidance,
+  type Opportunity,
+  type User,
+} from "@/lib/api";
+type Application = { opportunity_id: string; status: string };
 
 export default function CareerPage() {
   const [activeTab, setActiveTab] = useState("Career Paths");
-  const [savedCareers, setSavedCareers] = useState<number[]>([]);
-  const [savedOpportunities, setSavedOpportunities] = useState<number[]>([]);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [savedOpportunities, setSavedOpportunities] = useState<string[]>([]);
+  const [applications, setApplications] = useState<string[]>([]);
+  const [guidance, setGuidance] = useState<CareerGuidance[]>([]);
+  const [isStudent, setIsStudent] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  function toggleCareer(id: number) {
-    setSavedCareers((previous) =>
+  useEffect(() => {
+    apiRequest<User>("/auth/me").then(async (currentUser) => {
+      const student = currentUser.role.toUpperCase() === "STUDENT";
+      setIsStudent(student);
+      const [items, mine] = await Promise.all([
+        apiRequest<Opportunity[]>("/opportunities?limit=100"),
+        apiRequest<Application[]>("/opportunities/applications/me?limit=100"),
+      ]);
+      setOpportunities(items.filter((item) => item.status === "PUBLISHED"));
+      setApplications(mine.map((item) => item.opportunity_id));
+      if (student) {
+        const publishedGuidance = await apiRequest<CareerGuidance[]>(
+          "/alumni/guidance?limit=100",
+        );
+        setGuidance(publishedGuidance);
+      }
+    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load career opportunities."));
+  }, []);
+
+  function toggleOpportunity(id: string) {
+    setSavedOpportunities((previous) =>
       previous.includes(id)
         ? previous.filter((item) => item !== id)
         : [...previous, id]
     );
   }
 
-  function toggleOpportunity(id: number) {
-    setSavedOpportunities((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id]
-    );
+  async function apply(id: string) {
+    try {
+      await apiRequest(`/opportunities/${id}/applications`, { method: "POST", body: JSON.stringify({}) });
+      setApplications((items) => [...items, id]);
+      setNotice("Application submitted.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit application.");
+    }
   }
 
   return (
@@ -105,15 +73,17 @@ export default function CareerPage() {
           opportunities that can support your professional development.
         </p>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
 
       {/* Statistics */}
       <section className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: "Career Paths", value: "04" },
-          { label: "Opportunities", value: "03" },
+          { label: "Career Paths", value: "AI assistant" },
+          { label: "Published Opportunities", value: String(opportunities.length).padStart(2, "0") },
           {
             label: "Saved Items",
-            value: String(savedCareers.length + savedOpportunities.length).padStart(2, "0"),
+            value: String(savedOpportunities.length).padStart(2, "0"),
           },
         ].map((stat) => (
           <div
@@ -128,7 +98,7 @@ export default function CareerPage() {
 
       {/* Tabs */}
       <section className="flex flex-wrap gap-2 border-b border-white/10 pb-4">
-        {["Career Paths", "Opportunities", "My Saved Items"].map((tab) => (
+        {["Career Paths", "Opportunities", "My Saved Items", ...(isStudent ? ["Career Guidance", "Mentorship"] : [])].map((tab) => (
           <button
             key={tab}
             type="button"
@@ -155,6 +125,14 @@ export default function CareerPage() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
+<<<<<<< HEAD
+            <article className="rounded-2xl border border-violet-400/20 bg-white/[0.035] p-5 hover:border-violet-400/40 lg:col-span-2">
+              <span className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-300">Career Agent</span>
+              <h3 className="mt-5 text-xl font-semibold">Personalized career paths</h3>
+              <p className="mt-2 text-sm leading-6 text-gray-400">Career path recommendations and skill-gap analysis are generated for your profile by the Career Agent. This backend does not publish a static career-path catalog.</p>
+              <Link href="/dashboard/ai" className="mt-5 inline-flex rounded-xl bg-violet-500 px-5 py-3 text-sm font-medium">Ask the Career Agent →</Link>
+            </article>
+=======
             {careers.map((career) => {
               const isSaved = savedCareers.includes(career.id);
 
@@ -227,6 +205,7 @@ export default function CareerPage() {
                 </article>
               );
             })}
+>>>>>>> origin/main
           </div>
         </section>
       )}
@@ -237,7 +216,7 @@ export default function CareerPage() {
           <div>
             <h2 className="text-xl font-semibold">Career Opportunities</h2>
             <p className="mt-1 text-sm text-gray-400">
-              Example internship and entry-level opportunity listings.
+              Published opportunities returned by the T2S opportunity service.
             </p>
           </div>
 
@@ -250,11 +229,16 @@ export default function CareerPage() {
                 className="rounded-2xl border border-white/10 bg-white/[0.035] p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
+<<<<<<< HEAD
+                  <span className="rounded-full bg-cyan-400/10 px-3 py-1 text-xs text-cyan-300">
+                    {opportunity.opportunity_type}
+=======
                   <span className="rounded-full bg-teal-400/10 px-3 py-1 text-xs text-teal-300">
                     {opportunity.type}
+>>>>>>> origin/main
                   </span>
                   <span className="text-xs text-gray-500">
-                    {opportunity.category}
+                    {opportunity.location || "Location not specified"}
                   </span>
                 </div>
 
@@ -263,12 +247,16 @@ export default function CareerPage() {
                 </h3>
 
                 <p className="mt-2 text-sm text-gray-400">
-                  {opportunity.company}
+                  {opportunity.organization}
                 </p>
 
                 <p className="mt-2 text-sm text-gray-500">
-                  {opportunity.location}
+                  {opportunity.deadline ? `Deadline: ${new Date(opportunity.deadline).toLocaleDateString()}` : "No deadline specified"}
                 </p>
+
+                <p className="mt-3 text-sm text-gray-400">{opportunity.description}</p>
+
+                {opportunity.application_url && <a className="mt-3 inline-block text-sm text-cyan-300" href={opportunity.application_url} target="_blank" rel="noreferrer">External application →</a>}
 
                 <button
                   type="button"
@@ -277,6 +265,7 @@ export default function CareerPage() {
                 >
                   {isSaved ? "Saved ✓" : "Save Opportunity"}
                 </button>
+                <button type="button" disabled={applications.includes(opportunity.id)} onClick={() => void apply(opportunity.id)} className="ml-3 mt-5 rounded-xl bg-violet-500 px-4 py-3 text-sm text-white disabled:opacity-50">{applications.includes(opportunity.id) ? "Applied" : "Apply on T2S"}</button>
               </article>
             );
           })}
@@ -284,11 +273,41 @@ export default function CareerPage() {
       )}
 
       {/* Saved items */}
+      {activeTab === "Career Guidance" && isStudent && (
+        <section className="space-y-5">
+          <div>
+            <h2 className="text-xl font-semibold">Alumni career guidance</h2>
+            <p className="mt-1 text-sm text-gray-400">Published advice from alumni. These posts are stored in the platform database.</p>
+          </div>
+          {guidance.map((item) => (
+            <article key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
+              <span className="rounded-full bg-cyan-400/10 px-3 py-1 text-xs text-cyan-300">{item.topic.replaceAll("_", " ")}</span>
+              <h3 className="mt-4 text-lg font-semibold">{item.title}</h3>
+              <p className="mt-1 text-xs text-gray-500">Shared by {item.alumni_name}</p>
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-gray-300">{item.content}</p>
+            </article>
+          ))}
+          {!guidance.length && <p className="text-sm text-gray-500">No published guidance is available yet.</p>}
+        </section>
+      )}
+
+      {activeTab === "Mentorship" && isStudent && (
+        <section className="rounded-2xl border border-white/10 bg-white/[0.035] p-6">
+          <h2 className="text-xl font-semibold">Alumni Mentorship</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+            Browse alumni profiles, filter by their experience and skills, send a personal request, and keep track of decisions from your mentorship workspace.
+          </p>
+          <Link href="/dashboard/mentorship" className="mt-5 inline-flex rounded-xl bg-violet-500 px-5 py-3 text-sm font-medium hover:bg-violet-600">
+            Open alumni directory →
+          </Link>
+        </section>
+      )}
+
       {activeTab === "My Saved Items" && (
         <section className="space-y-5">
           <h2 className="text-xl font-semibold">My Saved Items</h2>
 
-          {savedCareers.length === 0 && savedOpportunities.length === 0 ? (
+          {savedOpportunities.length === 0 ? (
             <div className="rounded-2xl border border-white/10 p-8 text-center">
               <p className="font-medium">No saved items yet</p>
               <p className="mt-2 text-sm text-gray-400">
@@ -297,18 +316,6 @@ export default function CareerPage() {
             </div>
           ) : (
             <>
-              {careers
-                .filter((career) => savedCareers.includes(career.id))
-                .map((career) => (
-                  <div
-                    key={career.id}
-                    className="rounded-xl border border-white/10 bg-white/[0.035] p-4"
-                  >
-                    <p className="font-medium">{career.title}</p>
-                    <p className="mt-1 text-xs text-gray-400">Career Path</p>
-                  </div>
-                ))}
-
               {opportunities
                 .filter((item) => savedOpportunities.includes(item.id))
                 .map((item) => (

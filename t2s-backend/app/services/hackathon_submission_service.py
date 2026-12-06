@@ -16,6 +16,7 @@ from app.models.team import Team, TeamMembership
 from app.models.user import User
 from app.schemas.hackathon_submission import HackathonSubmissionCreate, HackathonSubmissionUpdate
 from app.services.audit_service import record_privileged_action
+from app.utils.datetime import as_utc, utc_now
 from app.utils.pagination import Pagination
 
 
@@ -152,12 +153,12 @@ class HackathonSubmissionService:
 
     @staticmethod
     def _assert_submission_window(hackathon: Hackathon, now: datetime | None = None) -> None:
-        now = now or datetime.now(UTC)
+        now = as_utc(now) if now is not None else utc_now()
         if hackathon.status != HackathonStatus.OPEN:
             raise ConflictError("Hackathon submissions are not currently open.")
-        if now < hackathon.registration_start_at:
+        if now < as_utc(hackathon.registration_start_at):
             raise ConflictError("Hackathon submissions have not opened yet.")
-        if now >= hackathon.start_at:
+        if now >= as_utc(hackathon.start_at):
             raise ConflictError("The hackathon submission deadline has passed.")
 
     def _validate_project_access(self, actor: User, project: Project) -> UUID | None:

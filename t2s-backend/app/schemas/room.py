@@ -11,6 +11,7 @@ class RoomCreate(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     topic: str | None = Field(default=None, max_length=120)
     visibility: RoomVisibility = RoomVisibility.PUBLIC
+    discoverable: bool = False
 
 
 class RoomUpdate(BaseModel):
@@ -19,6 +20,7 @@ class RoomUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     topic: str | None = Field(default=None, max_length=120)
     visibility: RoomVisibility | None = None
+    discoverable: bool | None = None
 
 
 class RoomRead(BaseModel):
@@ -30,19 +32,37 @@ class RoomRead(BaseModel):
     description: str | None
     topic: str | None
     visibility: RoomVisibility
+    discoverable: bool
     is_archived: bool
+    membership_role: MembershipRole | None = None
+
+
+class RoomUserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    full_name: str
+    role: str
 
 
 class MembershipRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: UUID
     room_id: UUID
     user_id: UUID
     role: MembershipRole
     is_active: bool
+    user: RoomUserRead
 
 
 class MembershipRequestRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: UUID
     room_id: UUID
     user_id: UUID
     status: MembershipRequestStatus
+    user: RoomUserRead
+
+
+class MembershipRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: MembershipRole = Field()

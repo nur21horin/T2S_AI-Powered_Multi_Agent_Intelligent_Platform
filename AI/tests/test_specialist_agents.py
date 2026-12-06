@@ -33,6 +33,10 @@ def test_career_recommendations_are_whitelisted_against_published_opportunities(
     opportunity_id = UUID("00000000-0000-0000-0000-000000000001")
     unknown_id = UUID("00000000-0000-0000-0000-000000000099")
     tools = FakePlatformTools({
+        "get_student_profile": result({
+            "user_id": "00000000-0000-0000-0000-000000000050", "role": "STUDENT",
+            "profile_type": "student", "profile": {"technical_background": "Web development"},
+        }),
         "get_student_skills": result({"skills": ["Python"], "interests": ["AI"]}),
         "get_available_opportunities": result([{
             "id": str(opportunity_id), "title": "Research internship", "description": "AI",
@@ -53,8 +57,43 @@ def test_career_recommendations_are_whitelisted_against_published_opportunities(
     ))
     assert response.current_skills == ["Python"]
     assert [item.opportunity_id for item in response.opportunities] == [opportunity_id]
+    assert response.opportunities[0].relevance is None
+    assert "no structured skill-match data" in response.opportunities[0].rationale
     assert "omitted" in response.data_limitations[-1]
+    assert [name for name, _ in tools.calls] == [
+        "get_student_skills", "get_student_profile", "get_available_opportunities",
+    ]
+    prompt = provider.get_last_messages()[-1].content
+    assert "technical_background" in prompt
+    assert "Research internship" in prompt
     assert all("user_id" not in args for _, args in tools.calls)
+
+
+def test_career_agent_explicitly_reports_empty_opportunity_data():
+    tools = FakePlatformTools({
+        "get_student_profile": result({"profile_type": "student", "profile": {"department": "Computing"}}),
+        "get_student_skills": result({"skills": [], "interests": []}),
+        "get_available_opportunities": result([]),
+    })
+    provider = MockLLMProvider(mock_response=json.dumps({
+        "summary": "You are an experienced Kubernetes administrator.",
+        "skill_gaps": [], "roadmap": ["Tell me what role you are targeting."], "opportunities": [],
+    }))
+
+    response = CareerAgent(tools, llm_provider=provider).recommend(CareerRequest(
+        career_goal="I know Next.js, what should I do next?",
+        context={"query": "I know Next.js, what should I do next?", "conversation": "user: Help me plan my career"},
+    ))
+
+    assert response.current_skills == []
+    assert "experienced Kubernetes administrator" not in response.summary
+    assert "do not have saved skills or interests" in response.summary
+    assert response.opportunities == []
+    assert any("No published career opportunities" in note for note in response.data_limitations)
+    assert any("No saved skills or interests" in note for note in response.data_limitations)
+    prompt = provider.get_last_messages()[-1].content
+    assert "Next.js" in prompt
+    assert "do not repeat prior roadmap" in prompt
 
 
 def test_research_outputs_only_real_opportunity_references():
@@ -104,20 +143,21 @@ def test_team_matching_returns_only_opted_in_tool_candidates():
     assert all("user_id" not in args for _, args in tools.calls)
 
 
-def test_knowledge_agent_reports_unimplemented_resource_retrieval_without_guessing():
+def test_knowledge_agent_falls_back_to_general_answer_without_fabricating_sources():
     tools = FakePlatformTools({
         "semantic_search_resources": result([], "Semantic search is unavailable."),
         "retrieve_knowledge_resources": result([], "Resource persistence is not implemented."),
     })
-    provider = MockLLMProvider(mock_response="should never be used")
+    provider = MockLLMProvider(mock_response="I cannot verify T2S policy without a published source.")
     response = KnowledgeAgent(tools, llm_provider=provider).answer(
         KnowledgeRequest(question="What is the T2S platform policy?")
     )
     assert response.answered is False
     assert response.sources == []
-    assert "no knowledge resources" in response.answer.lower()
+    assert "cannot verify" in response.answer.lower()
     assert "not implemented" in response.limitation.lower()
-    assert provider.get_call_count() == 0
+    assert "Never invent T2S policies" in provider.get_last_messages()[-1].content
+    assert provider.get_call_count() == 1
 
 
 def test_specialist_input_schemas_reject_extra_fields_and_oversized_queries():

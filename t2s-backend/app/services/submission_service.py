@@ -12,6 +12,7 @@ from app.models.submission import Submission
 from app.models.task import Task
 from app.models.user import User
 from app.schemas.submission import SubmissionCreate
+from app.utils.datetime import as_utc, utc_now
 
 
 class SubmissionService:
@@ -75,12 +76,12 @@ class SubmissionService:
         ))
         if member is None:
             raise ForbiddenError("Room membership is required for submissions.")
-        now = datetime.now(UTC)
+        now = utc_now()
         if task.status != TaskStatus.PUBLISHED and check_deadline:
             raise ConflictError("This task is closed to submissions.")
-        if check_deadline and task.starts_at and now < task.starts_at:
+        if check_deadline and task.starts_at and now < as_utc(task.starts_at):
             raise ConflictError("This task is not open yet.")
-        if check_deadline and task.due_at and now > task.due_at:
+        if check_deadline and task.due_at and now > as_utc(task.due_at):
             raise ConflictError("The submission deadline has passed.")
         return task
 

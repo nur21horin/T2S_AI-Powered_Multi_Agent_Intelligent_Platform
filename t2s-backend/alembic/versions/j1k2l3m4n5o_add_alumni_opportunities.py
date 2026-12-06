@@ -4,7 +4,6 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 
 revision: str = "j1k2l3m4n5o"
@@ -14,7 +13,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    uuid = postgresql.UUID(as_uuid=True)
+    uuid = sa.Uuid(as_uuid=True)
     opportunity_type = sa.Enum("JOB", "INTERNSHIP", "RESEARCH", "MENTORSHIP", name="opportunity_type", native_enum=False, create_constraint=True)
     opportunity_status = sa.Enum("DRAFT", "PUBLISHED", "CLOSED", "ARCHIVED", name="opportunity_status", native_enum=False, create_constraint=True)
     application_status = sa.Enum("PENDING", "ACCEPTED", "REJECTED", "WITHDRAWN", name="opportunity_application_status", native_enum=False, create_constraint=True)

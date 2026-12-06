@@ -19,10 +19,22 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    """Read the database URL from application settings without logging it."""
-    database_url = get_settings().database_url
+    """Read the database URL from application settings without logging it.
+
+    Alembic migrations and schema administration require a direct (non-pooled)
+    connection, so DATABASE_URL_UNPOOLED is preferred when configured. Otherwise
+    fall back to DATABASE_URL. Credentials are never logged; they are only read
+    through SecretStr.get_secret_value() and returned for engine configuration.
+    """
+    settings = get_settings()
+    database_url = (
+        settings.database_url_unpooled or settings.database_url
+    )
     if database_url is None:
-        raise RuntimeError("DATABASE_URL must be configured to run Alembic migrations.")
+        raise RuntimeError(
+            "DATABASE_URL_UNPOOLED or DATABASE_URL must be configured to run "
+            "Alembic migrations."
+        )
     return database_url.get_secret_value()
 
 

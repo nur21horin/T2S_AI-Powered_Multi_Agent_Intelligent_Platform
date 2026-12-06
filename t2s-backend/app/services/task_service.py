@@ -11,6 +11,7 @@ from app.models.room import RoomMembership, TechnicalRoom
 from app.models.task import Task
 from app.models.user import User
 from app.schemas.task import TaskCreate, TaskUpdate
+from app.utils.datetime import as_utc
 
 
 class TaskService:
@@ -27,8 +28,8 @@ class TaskService:
             description=data.description,
             instructions=data.instructions,
             difficulty=data.difficulty,
-            starts_at=data.starts_at,
-            due_at=data.due_at,
+            starts_at=as_utc(data.starts_at) if data.starts_at is not None else None,
+            due_at=as_utc(data.due_at) if data.due_at is not None else None,
             max_score=data.max_score,
             allow_resubmission=data.allow_resubmission,
             max_attempts=max_attempts,
@@ -68,12 +69,15 @@ class TaskService:
                 raise ConflictError(f"{key} cannot be null.")
         if "title" in values and values["title"] is not None:
             values["title"] = values["title"].strip()
+        for field in ("starts_at", "due_at"):
+            if values.get(field) is not None:
+                values[field] = as_utc(values[field])
         if "starts_at" in values and "due_at" not in values:
             due_at = task.due_at
         else:
             due_at = values.get("due_at", task.due_at)
         starts_at = values.get("starts_at", task.starts_at)
-        if starts_at and due_at and due_at < starts_at:
+        if starts_at and due_at and as_utc(due_at) < as_utc(starts_at):
             raise ConflictError("due_at must not be earlier than starts_at.")
         if values.get("allow_resubmission") is False and values.get("max_attempts", task.max_attempts) not in (None, 1):
             raise ConflictError("max_attempts must be 1 when resubmission is disabled.")
@@ -126,7 +130,7 @@ class TaskService:
             RoomMembership.user_id == actor.id,
             RoomMembership.is_active.is_(True),
         ))
-        if room.visibility.value == "PRIVATE" and member is None:
+        if room.visibility.value == "PRIVATE" and member is None and room.owner_id != actor.id:
             raise NotFoundError("Room not found.")
         return room
 

@@ -22,7 +22,14 @@ class CareerAgent(PlatformAgent):
     def _process(self, request: BaseRequest) -> CareerResponse:
         if not isinstance(request, CareerRequest):
             raise AgentValidationError("CareerAgent requires a CareerRequest.", field="request")
-        skills_data, skills_note = self._call_tool("get_student_skills")
+        try:
+            skills_data, skills_note = self._call_tool("get_student_skills")
+        except ToolError as exc:
+            if exc.details.get("code") == "not_found":
+                skills_data = {"skills": [], "interests": [], "skill_details": []}
+                skills_note = "No saved skills or interests are available for this account."
+            else:
+                raise
         profile = None
         profile_note = None
         try:
@@ -58,7 +65,12 @@ class CareerAgent(PlatformAgent):
                 "skills they say they already know, and do not repeat prior roadmap items unless asked. Skill gaps "
                 "and roadmap items are suggestions, not facts about the user. Select opportunity IDs only from "
                 "published_opportunities. Never invent relevance scores or verified matches; relevance must be "
-                "null when the platform has no structured matching data."
+                "null when the platform has no structured matching data. If the latest request asks for a job "
+                "description, internship announcement, CV text, or portfolio copy, put the requested draft in "
+                "draft_content. Treat it as unapproved draft text, not a real or published opening. Use bracketed "
+                "placeholders for missing employer, pay, dates, eligibility, or application details; do not invent "
+                "those facts. For CV or interview preparation, use only facts supplied by the user or saved profile "
+                "and clearly mark suggested wording."
             ),
         }, ensure_ascii=False)
         draft = self._invoke_structured(prompt, CareerDraft, CAREER_SYSTEM_PROMPT)
@@ -105,4 +117,5 @@ class CareerAgent(PlatformAgent):
             roadmap=draft.roadmap,
             opportunities=recommended,
             data_limitations=notes,
+            draft_content=draft.draft_content,
         )

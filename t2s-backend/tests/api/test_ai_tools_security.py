@@ -19,7 +19,11 @@ def _bound_tool(client, actor):
 def _room(client, owner, visibility):
     response = client.post(
         "/api/v1/rooms",
-        json={"name": f"AI tool {visibility} {uuid4().hex}", "visibility": visibility},
+        json={
+            "name": f"AI tool {visibility} {uuid4().hex}",
+            "visibility": visibility,
+            "discoverable": visibility == "PRIVATE",
+        },
         headers=_headers(client, owner),
     )
     assert response.status_code == 201, response.text
@@ -27,6 +31,12 @@ def _room(client, owner, visibility):
 
 
 def _join_room(client, owner, member, room):
+    if room["visibility"] == "PUBLIC":
+        joined = client.post(
+            f"/api/v1/rooms/{room['id']}/membership", headers=_headers(client, member)
+        )
+        assert joined.status_code == 201, joined.text
+        return
     request = client.post(f"/api/v1/rooms/{room['id']}/join-requests", headers=_headers(client, member))
     assert request.status_code == 201, request.text
     approved = client.post(

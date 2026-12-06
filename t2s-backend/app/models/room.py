@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, Uuid, UniqueConstraint, func, text
+from sqlalchemy import Boolean, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, Uuid, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.enums import MembershipRequestStatus, MembershipRole, RoomVisibility
@@ -13,6 +13,9 @@ from app.db.mixins import TimestampMixin
 
 class TechnicalRoom(TimestampMixin, Base):
     __tablename__ = "technical_rooms"
+    __table_args__ = (
+        Index("ix_technical_rooms_visibility_discoverable", "visibility", "discoverable", "is_archived"),
+    )
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -23,6 +26,7 @@ class TechnicalRoom(TimestampMixin, Base):
         SAEnum(RoomVisibility, name="room_visibility", native_enum=False, create_constraint=True, validate_strings=True), nullable=False,
         default=RoomVisibility.PUBLIC, server_default=RoomVisibility.PUBLIC.value
     )
+    discoverable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     owner: Mapped["User"] = relationship("User", back_populates="owned_rooms")
     memberships: Mapped[list["RoomMembership"]] = relationship(back_populates="room", cascade="all, delete-orphan")
@@ -61,6 +65,6 @@ class MembershipRequest(TimestampMixin, Base):
     reviewer: Mapped["User | None"] = relationship("User", foreign_keys=[reviewed_by])
     __table_args__ = (
         Index("ix_membership_requests_pending_unique", "room_id", "user_id", unique=True,
-              postgresql_where=text("status = 'PENDING'")),
+              postgresql_where=text("status = 'PENDING'"), sqlite_where=text("status = 'PENDING'")),
         Index("ix_membership_requests_room_status", "room_id", "status"),
     )

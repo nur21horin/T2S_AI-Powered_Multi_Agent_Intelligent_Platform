@@ -20,12 +20,15 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "search_student_profiles": "Find opted-in students using discoverable skill and department data.",
     "get_project_requirements": "Read requirements for a project visible to the user.",
     "find_complementary_skills": "Find opted-in students whose skills match requested skills.",
+    "search_research_teams": "Find active public teams with actual research projects and database-backed member counts.",
     "get_available_opportunities": "List published opportunities only.",
     "search_matching_opportunities": "Search published opportunity records by text.",
     "search_research_opportunities": "Search published research opportunities.",
     "get_research_projects": "List published research opportunities.",
     "retrieve_knowledge_resources": "Retrieve resources if resource records are available.",
     "semantic_search_resources": "Semantic search is unavailable until resources and a vector index exist.",
+    "search_learning_resources": "Search current external learning resources when a Tavily search key is configured; cost and availability are not guaranteed.",
+    "create_learning_reminder": "Persist an in-app study reminder for the authenticated student.",
 }
 PLATFORM_TOOL_NAMES = frozenset(TOOL_DESCRIPTIONS)
 

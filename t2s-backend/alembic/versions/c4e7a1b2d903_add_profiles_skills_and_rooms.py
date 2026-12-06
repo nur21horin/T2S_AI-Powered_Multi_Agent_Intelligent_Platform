@@ -4,7 +4,6 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 
 revision: str = "c4e7a1b2d903"
@@ -14,7 +13,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    uuid = postgresql.UUID(as_uuid=True)
+    uuid = sa.Uuid(as_uuid=True)
     visibility = sa.Enum("PUBLIC", "PRIVATE", name="room_visibility", native_enum=False, create_constraint=True)
     membership_role = sa.Enum("OWNER", "MEMBER", name="membership_role", native_enum=False, create_constraint=True)
     request_status = sa.Enum("PENDING", "APPROVED", "REJECTED", "CANCELLED", name="membership_request_status", native_enum=False, create_constraint=True)
@@ -28,7 +27,7 @@ def upgrade() -> None:
     op.create_table("technical_rooms", sa.Column("id", uuid, primary_key=True), sa.Column("owner_id", uuid, nullable=False), sa.Column("name", sa.String(120), nullable=False), sa.Column("slug", sa.String(140), nullable=False), sa.Column("description", sa.Text()), sa.Column("topic", sa.String(120)), sa.Column("visibility", visibility, server_default="PUBLIC", nullable=False), sa.Column("is_archived", sa.Boolean(), server_default=sa.false(), nullable=False), sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False), sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False), sa.ForeignKeyConstraint(["owner_id"], ["users.id"]), sa.UniqueConstraint("slug"))
     op.create_table("room_memberships", sa.Column("id", uuid, primary_key=True), sa.Column("room_id", uuid, nullable=False), sa.Column("user_id", uuid, nullable=False), sa.Column("role", membership_role, server_default="MEMBER", nullable=False), sa.Column("is_active", sa.Boolean(), server_default=sa.true(), nullable=False), sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False), sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False), sa.ForeignKeyConstraint(["room_id"], ["technical_rooms.id"], ondelete="CASCADE"), sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"), sa.UniqueConstraint("room_id", "user_id"))
     op.create_table("membership_requests", sa.Column("id", uuid, primary_key=True), sa.Column("room_id", uuid, nullable=False), sa.Column("user_id", uuid, nullable=False), sa.Column("status", request_status, server_default="PENDING", nullable=False), sa.Column("reviewed_by", uuid), sa.Column("reviewed_at", sa.DateTime(timezone=True)), sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False), sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False), sa.ForeignKeyConstraint(["room_id"], ["technical_rooms.id"], ondelete="CASCADE"), sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"), sa.ForeignKeyConstraint(["reviewed_by"], ["users.id"]))
-    op.create_index("ix_membership_requests_pending_unique", "membership_requests", ["room_id", "user_id"], unique=True, postgresql_where=sa.text("status = 'PENDING'"))
+    op.create_index("ix_membership_requests_pending_unique", "membership_requests", ["room_id", "user_id"], unique=True, postgresql_where=sa.text("status = 'PENDING'"), sqlite_where=sa.text("status = 'PENDING'"))
     op.create_index("ix_membership_requests_room_status", "membership_requests", ["room_id", "status"])
 
 

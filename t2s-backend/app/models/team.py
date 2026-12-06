@@ -37,7 +37,7 @@ class TeamMembership(TimestampMixin, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     team: Mapped[Team] = relationship(back_populates="memberships")
     user: Mapped["User"] = relationship("User")
-    __table_args__ = (Index("ix_team_memberships_active_unique", "team_id", "user_id", unique=True, postgresql_where=text("status = 'ACTIVE'")), Index("ix_team_memberships_team_status", "team_id", "status"), Index("ix_team_memberships_leader_unique", "team_id", unique=True, postgresql_where=text("status = 'ACTIVE' AND role = 'LEADER'")))
+    __table_args__ = (Index("ix_team_memberships_active_unique", "team_id", "user_id", unique=True, postgresql_where=text("status = 'ACTIVE'"), sqlite_where=text("status = 'ACTIVE'")), Index("ix_team_memberships_team_status", "team_id", "status"), Index("ix_team_memberships_leader_unique", "team_id", unique=True, postgresql_where=text("status = 'ACTIVE' AND role = 'LEADER'"), sqlite_where=text("status = 'ACTIVE' AND role = 'LEADER'")))
 
 
 class TeamInvitation(TimestampMixin, Base):
@@ -50,7 +50,7 @@ class TeamInvitation(TimestampMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     team: Mapped[Team] = relationship(back_populates="invitations")
-    __table_args__ = (Index("ix_team_invitations_pending_unique", "team_id", "invitee_id", unique=True, postgresql_where=text("status = 'PENDING'")),)
+    __table_args__ = (Index("ix_team_invitations_pending_unique", "team_id", "invitee_id", unique=True, postgresql_where=text("status = 'PENDING'"), sqlite_where=text("status = 'PENDING'")),)
 
 
 class TeamJoinRequest(TimestampMixin, Base):
@@ -62,4 +62,4 @@ class TeamJoinRequest(TimestampMixin, Base):
     reviewed_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     team: Mapped[Team] = relationship(back_populates="join_requests")
-    __table_args__ = (Index("ix_team_join_requests_pending_unique", "team_id", "requester_id", unique=True, postgresql_where=text("status = 'PENDING'")), Index("ix_team_join_requests_team_status", "team_id", "status"))
+    __table_args__ = (Index("ix_team_join_requests_pending_unique", "team_id", "requester_id", unique=True, postgresql_where=text("status = 'PENDING'"), sqlite_where=text("status = 'PENDING'")), Index("ix_team_join_requests_team_status", "team_id", "status"))

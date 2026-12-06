@@ -63,8 +63,8 @@ class HackathonRegistration(TimestampMixin, Base):
         Index("ix_hackathon_registrations_hackathon_status", "hackathon_id", "status"),
         Index("ix_hackathon_registrations_participant", "participant_id"),
         Index("ix_hackathon_registrations_team", "team_id"),
-        Index("ix_hackathon_registrations_individual_unique", "hackathon_id", "participant_id", unique=True, postgresql_where=text("registration_type = 'INDIVIDUAL' AND status <> 'CANCELLED' AND status <> 'REJECTED'")),
-        Index("ix_hackathon_registrations_team_unique", "hackathon_id", "team_id", unique=True, postgresql_where=text("registration_type = 'TEAM' AND status <> 'CANCELLED' AND status <> 'REJECTED'")),
+        Index("ix_hackathon_registrations_individual_unique", "hackathon_id", "participant_id", unique=True, postgresql_where=text("registration_type = 'INDIVIDUAL' AND status <> 'CANCELLED' AND status <> 'REJECTED'"), sqlite_where=text("registration_type = 'INDIVIDUAL' AND status <> 'CANCELLED' AND status <> 'REJECTED'")),
+        Index("ix_hackathon_registrations_team_unique", "hackathon_id", "team_id", unique=True, postgresql_where=text("registration_type = 'TEAM' AND status <> 'CANCELLED' AND status <> 'REJECTED'"), sqlite_where=text("registration_type = 'TEAM' AND status <> 'CANCELLED' AND status <> 'REJECTED'")),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)

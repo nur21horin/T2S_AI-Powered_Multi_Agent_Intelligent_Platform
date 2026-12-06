@@ -21,7 +21,11 @@ class Settings(BaseSettings):
     trusted_hosts: Annotated[list[str], NoDecode] = ["localhost", "127.0.0.1"]
 
     # Database. SecretStr keeps the password out of repr()/logs.
+    # DATABASE_URL (pooled) is used by the application runtime. DATABASE_URL_UNPOOLED
+    # (direct) is reserved for schema migrations / admin tooling only and must NOT be
+    # passed to the application engine at runtime.
     database_url: SecretStr | None = None
+    database_url_unpooled: SecretStr | None = None
     test_database_url: SecretStr | None = None  # used by the test-suite only
     redis_url: SecretStr | None = None
     admin_bootstrap_enabled: bool = False
@@ -31,6 +35,8 @@ class Settings(BaseSettings):
     db_pool_recycle: int = 1800  # recycle connections older than 30 min
     db_connect_timeout: int = 5  # seconds
     db_statement_timeout_ms: int = 30000
+    tavily_api_key: SecretStr | None = None
+    tavily_api_key: SecretStr | None = None
 
     # Authentication. Secrets remain masked in reprs and settings error output.
     jwt_secret_key: SecretStr | None = None
@@ -103,6 +109,21 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _production_auth_secrets(self) -> "Settings":
+        # These defaults are deliberately limited to local development. Production
+        # still requires operator supplied database and authentication secrets.
+        if self.app_env.lower() == "development":
+            if self.frontend_base_url is None:
+                self.frontend_base_url = "http://localhost:3000"
+            if self.database_url is None:
+                self.database_url = SecretStr("sqlite:///./t2s-dev.db")
+            if self.jwt_secret_key is None:
+                self.jwt_secret_key = SecretStr(
+                    "t2s-local-development-jwt-signing-key-not-for-production"
+                )
+            if self.rate_limit_key_secret is None:
+                self.rate_limit_key_secret = SecretStr(
+                    "t2s-local-development-rate-limit-key-not-for-production"
+                )
         if self.is_production and (
             self.jwt_secret_key is None
             or len(self.jwt_secret_key.get_secret_value().encode("utf-8")) < 32

@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.enums import OpportunityType, TaskDifficulty, TaskStatus
 from app.schemas.progress import ProgressRead
@@ -68,6 +69,26 @@ class CandidateSearchInput(PageInput):
         return self
 
 
+class ResearchTeamSearchInput(PageInput):
+    query: str | None = Field(default=None, min_length=1, max_length=160)
+    skills: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("query")
+    @classmethod
+    def trim_query(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("query must contain non-whitespace characters")
+        return value.strip() if value is not None else None
+
+    @field_validator("skills")
+    @classmethod
+    def validate_skills(cls, values):
+        result = [value.strip() for value in values]
+        if any(not value or len(value) > 80 for value in result):
+            raise ValueError("skills must be non-empty and at most 80 characters")
+        return result
+
+
 class ProjectInput(ToolInput):
     project_id: UUID
 
@@ -118,6 +139,36 @@ class ResourceQueryInput(PageInput):
         return value.strip()
 
 
+class ReminderCreateInput(ToolInput):
+    title: str = Field(min_length=1, max_length=120)
+    remind_at: datetime
+    timezone: str = Field(min_length=1, max_length=64)
+    task_id: UUID | None = None
+
+    @field_validator("title")
+    @classmethod
+    def trim_title(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must contain non-whitespace characters")
+        return value.strip()
+
+    @field_validator("remind_at")
+    @classmethod
+    def require_aware_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("remind_at must include an explicit UTC offset")
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("timezone must be a valid IANA timezone") from None
+        return value
+
+
 class ToolError(BaseModel):
     code: str
     message: str
@@ -137,9 +188,17 @@ class StudentProfileData(BaseModel):
     profile: dict[str, object] | None = None
 
 
+class StudentSkillDetailData(BaseModel):
+    name: str
+    category: str | None = None
+    proficiency: str
+    endorsement_count: int = 0
+
+
 class StudentSkillsData(BaseModel):
     skills: list[str]
     interests: list[str]
+    skill_details: list[StudentSkillDetailData] = Field(default_factory=list)
 
 
 class CandidateData(BaseModel):
@@ -147,6 +206,14 @@ class CandidateData(BaseModel):
     department: str | None = None
     skills: list[str]
     matching_skills: list[str]
+
+
+class ResearchTeamData(BaseModel):
+    id: UUID
+    name: str
+    description: str | None = None
+    active_member_count: int
+    research_project_titles: list[str] = Field(default_factory=list)
 
 
 class TaskData(BaseModel):
@@ -158,6 +225,7 @@ class TaskData(BaseModel):
     status: TaskStatus
     starts_at: datetime | None = None
     due_at: datetime | None = None
+    submission_status: str | None = None
 
 
 class OpportunityData(BaseModel):
@@ -186,6 +254,8 @@ class ResourceData(BaseModel):
     title: str
     description: str | None = None
     url: str | None = None
+    difficulty: str | None = None
+    skills: list[str] = Field(default_factory=list)
 
 
 class ProgressData(ProgressRead):

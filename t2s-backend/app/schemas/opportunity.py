@@ -1,9 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 from app.core.enums import OpportunityApplicationStatus, OpportunityStatus, OpportunityType
+from app.utils.datetime import as_utc
 
 
 class OpportunityCreate(BaseModel):
@@ -54,6 +55,11 @@ class OpportunityRead(BaseModel):
     status: OpportunityStatus
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("deadline")
+    @classmethod
+    def serialize_deadline_as_utc(cls, value: datetime | None) -> datetime | None:
+        return as_utc(value) if value is not None else None
 
 
 class OpportunityApplicationCreate(BaseModel):

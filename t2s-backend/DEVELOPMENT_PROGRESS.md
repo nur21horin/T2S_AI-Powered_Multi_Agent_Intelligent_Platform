@@ -129,3 +129,9 @@ Step 7 routes are registered under `/api/v1/opportunities`, including CRUD/lifec
 Implemented authenticated in-app notifications with recipient-scoped listing, unread-only filtering, unread counts, single-notification read marking, and mark-all-read support. Notifications are server-created only and currently cover opportunity application received and application reviewed events. Notification records retain the recipient, optional actor, notification type, message, optional opportunity reference, read timestamp, and audit-safe timestamps.
 
 The additive migration is `k2l3m4n5o6p_add_notifications.py`. Notification routes are registered under `/api/v1/notifications`; external email, push, websocket delivery, and background broker processing remain outside this step. Database-backed migration and API verification were not run during database-free validation.
+
+## AI Orchestrator API integration
+
+Registered authenticated `POST /api/v1/ai/chat`. The endpoint accepts a bounded user message and optional conversation turns, builds the existing Orchestrator with a `PlatformToolExecutor` wrapping the current-user-bound `AIToolsService`, and returns the answer, selected agents, and per-agent outcomes. Initialization and provider failures use the standard service-unavailable error envelope; invalid bodies use the standard validation envelope. Groq integration dependencies and the `GROQ_API_KEY` environment setting are included in backend setup.
+
+Verification: `AI/tests`, backend AI tool unit/API tests, and AI chat API tests passed together: 84 passed, 0 failed. Existing `TestableAgent` collection warning remains non-failing.

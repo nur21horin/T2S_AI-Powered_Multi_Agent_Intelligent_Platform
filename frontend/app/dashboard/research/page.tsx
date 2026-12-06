@@ -1,103 +1,63 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { apiRequest, type NamedItem, type Opportunity } from "@/lib/api";
 
-const researchProjects = [
-  {
-    id: 1,
-    title: "AI-Based Student Performance Prediction",
-    field: "Artificial Intelligence",
-    status: "Looking for members",
-    description:
-      "Explore how machine learning can help identify student learning patterns and predict academic performance.",
-    members: 2,
-    level: "Intermediate",
-  },
-  {
-    id: 2,
-    title: "Smart Healthcare Monitoring System",
-    field: "Machine Learning",
-    status: "In progress",
-    description:
-      "Study the use of intelligent systems for monitoring health-related information.",
-    members: 3,
-    level: "Advanced",
-  },
-  {
-    id: 3,
-    title: "Cybersecurity Awareness Among Students",
-    field: "Cybersecurity",
-    status: "Looking for members",
-    description:
-      "Investigate student awareness of online security, privacy and common digital threats.",
-    members: 1,
-    level: "Beginner",
-  },
-  {
-    id: 4,
-    title: "Natural Language Processing for Bangla",
-    field: "Natural Language Processing",
-    status: "In progress",
-    description:
-      "Explore language-processing techniques and their applications for Bangla text.",
-    members: 4,
-    level: "Advanced",
-  },
-];
-
-const papers = [
-  {
-    title: "Machine Learning in Education",
-    field: "Artificial Intelligence",
-    year: "2025",
-    type: "Research Paper",
-  },
-  {
-    title: "A Survey of Natural Language Processing",
-    field: "Natural Language Processing",
-    year: "2024",
-    type: "Survey Paper",
-  },
-  {
-    title: "An Overview of Modern Cybersecurity",
-    field: "Cybersecurity",
-    year: "2025",
-    type: "Review Paper",
-  },
-];
+type ResearchProject = { id: string; title: string; field: string; status: string; description: string; organization: string; deadline: string | null };
+const papers: { title: string; field: string; year: string; type: string }[] = [];
 
 const interests = [
-  "Artificial Intelligence",
-  "Machine Learning",
-  "Web Development",
-  "Cybersecurity",
-  "Data Science",
-  "Natural Language Processing",
+  "Artificial Intelligence", "Machine Learning", "Web Development", "Cybersecurity", "Data Science", "Natural Language Processing",
 ];
 
 export default function ResearchPage() {
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([
-    "Artificial Intelligence",
-  ]);
+  const [researchProjects, setResearchProjects] = useState<ResearchProject[]>([]);
+  const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
+  const [interestIds, setInterestIds] = useState<Record<string, string>>({});
 
-  const [joinedProjects, setJoinedProjects] = useState<number[]>([]);
+  const [joinedProjects, setJoinedProjects] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("Projects");
+  const [error, setError] = useState("");
 
-  function toggleInterest(interest: string) {
-    setSelectedInterests((previous) =>
-      previous.includes(interest)
-        ? previous.filter((item) => item !== interest)
-        : [...previous, interest]
-    );
+  useEffect(() => {
+    Promise.all([
+      apiRequest<Opportunity[]>("/opportunities?opportunity_type=RESEARCH&limit=100"),
+      apiRequest<{ opportunity_id: string }[]>("/opportunities/applications/me?limit=100"),
+    ]).then(([opportunities, applications]) => {
+      setResearchProjects(opportunities.filter((item) => item.status === "PUBLISHED").map((item) => ({
+        id: item.id, title: item.title, field: item.opportunity_type, status: item.status,
+        description: item.description, organization: item.organization, deadline: item.deadline,
+      })));
+      setJoinedProjects(applications.map((item) => item.opportunity_id));
+    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load research opportunities."));
+  }, []);
+
+  async function toggleInterest(interest: string) {
+    if (selectedInterests.includes(interest)) {
+      const id = interestIds[interest];
+      if (id) {
+        try { await apiRequest(`/profiles/me/interests/${id}`, { method: "DELETE" }); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove interest."); return; }
+      }
+      setSelectedInterests((previous) => previous.filter((item) => item !== interest));
+      return;
+    }
+    try {
+      const items = await apiRequest<NamedItem[]>("/profiles/me/interests", { method: "PUT", body: JSON.stringify({ names: [interest] }) });
+      setInterestIds((previous) => ({ ...previous, [interest]: items[0]?.id ?? "" }));
+      setSelectedInterests((previous) => [...previous, interest]);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save interest."); }
   }
 
-  function toggleProject(id: number) {
-    setJoinedProjects((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id]
-    );
+  async function toggleProject(id: string) {
+    try {
+      await apiRequest(`/opportunities/${id}/applications`, { method: "POST", body: JSON.stringify({}) });
+      setJoinedProjects((previous) => [...previous, id]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not apply to this research opportunity.");
+    }
   }
 
   return (
@@ -116,13 +76,15 @@ export default function ResearchPage() {
           Discover research opportunities, explore academic topics,
           and connect with students who share your research interests.
         </p>
+        <Link href="/dashboard/ai" className="mt-4 inline-flex rounded-xl bg-violet-500 px-4 py-3 text-sm">Ask the Research Agent →</Link>
       </section>
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
 
       {/* Statistics */}
       <section className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: "Research Projects", value: "04" },
-          { label: "Research Papers", value: "03" },
+          { label: "Research Opportunities", value: String(researchProjects.length).padStart(2, "0") },
+          { label: "Research Papers", value: "Unavailable" },
           {
             label: "My Research Interests",
             value: String(selectedInterests.length).padStart(2, "0"),
@@ -196,25 +158,27 @@ export default function ResearchPage() {
                   </p>
 
                   <div className="mt-5 flex flex-wrap gap-4 border-t border-white/10 pt-4 text-xs text-gray-400">
-                    <span>{project.members} members</span>
-                    <span>{project.level} level</span>
+                    <span>{project.organization}</span>
+                    <span>{project.deadline ? `Deadline ${new Date(project.deadline).toLocaleDateString()}` : "No deadline"}</span>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => toggleProject(project.id)}
+                    onClick={() => void toggleProject(project.id)}
+                    disabled={isJoined}
                     className={`mt-5 w-full rounded-xl px-4 py-3 text-sm font-medium transition ${
                       isJoined
                         ? "border border-teal-400/30 bg-teal-400/10 text-teal-300"
                         : "bg-emerald-500 text-white hover:bg-emerald-600"
                     }`}
                   >
-                    {isJoined ? "Interest Submitted ✓" : "Express Interest"}
+                    {isJoined ? "Application Submitted ✓" : "Apply to Opportunity"}
                   </button>
                 </article>
               );
             })}
           </div>
+          {researchProjects.length === 0 && <div className="rounded-2xl border border-white/10 p-8 text-center text-sm text-gray-400">No published research opportunities are currently available.</div>}
         </section>
       )}
 
@@ -224,7 +188,7 @@ export default function ResearchPage() {
           <div>
             <h2 className="text-xl font-semibold">Research Paper Library</h2>
             <p className="mt-1 text-sm text-gray-400">
-              Browse example academic research materials.
+              The backend does not currently provide a research-paper library.
             </p>
           </div>
 
@@ -244,6 +208,7 @@ export default function ResearchPage() {
               <p className="mt-2 text-sm text-gray-400">{paper.field}</p>
             </article>
           ))}
+          <div role="status" className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-5 text-sm text-gray-400">Research papers and resource storage are unavailable. The original paper-list layout remains here without sample content.</div>
         </section>
       )}
 
@@ -279,7 +244,7 @@ export default function ResearchPage() {
           </div>
 
           <p className="mt-6 text-sm text-gray-400">
-            Selected interests: {selectedInterests.length}
+            Selected interests: {selectedInterests.length}. Existing saved interests cannot be loaded because the backend has no interest-list read endpoint.
           </p>
         </section>
       )}

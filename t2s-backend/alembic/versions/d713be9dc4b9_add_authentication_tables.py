@@ -38,11 +38,11 @@ def upgrade() -> None:
         sa.Column('is_verified', sa.Boolean(), server_default='false', nullable=False),
         sa.Column(
             'created_at', sa.DateTime(timezone=True),
-            server_default=sa.text('now()'), nullable=False,
+            server_default=sa.func.now(), nullable=False,
         ),
         sa.Column(
             'updated_at', sa.DateTime(timezone=True),
-            server_default=sa.text('now()'), nullable=False,
+            server_default=sa.func.now(), nullable=False,
         ),
         sa.CheckConstraint('email = lower(email)', name=op.f('ck_users_email_lowercase')),
         sa.PrimaryKeyConstraint('id', name=op.f('pk_users')),
@@ -67,7 +67,7 @@ def upgrade() -> None:
         sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             'created_at', sa.DateTime(timezone=True),
-            server_default=sa.text('now()'), nullable=False,
+            server_default=sa.func.now(), nullable=False,
         ),
         sa.ForeignKeyConstraint(
             ['user_id'], ['users.id'],

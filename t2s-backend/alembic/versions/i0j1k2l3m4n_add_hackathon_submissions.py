@@ -4,7 +4,6 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 
 revision: str = "i0j1k2l3m4n"
@@ -14,7 +13,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    uuid = postgresql.UUID(as_uuid=True)
+    uuid = sa.Uuid(as_uuid=True)
     submission_status = sa.Enum("DRAFT", "SUBMITTED", "WITHDRAWN", name="hackathon_submission_status", native_enum=False, create_constraint=True)
 
     op.create_table(

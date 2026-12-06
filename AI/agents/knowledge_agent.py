@@ -10,6 +10,13 @@ from AI.schemas.specialists import (
     ResourceToolData,
 )
 
+KNOWLEDGE_FALLBACK_SYSTEM_PROMPT = (
+    "You are a helpful academic and technical assistant. Answer general questions from reliable general knowledge. "
+    "The T2S resource store returned no sources, so do not claim platform-specific facts or invent citations. "
+    "If the user asks about T2S policy or another record that requires platform data, state that it cannot be "
+    "verified without a source and ask them to provide the relevant material. Clearly label any general guidance."
+)
+
 
 class KnowledgeAgent(PlatformAgent):
     agent_name = "KnowledgeAgent"
@@ -31,9 +38,20 @@ class KnowledgeAgent(PlatformAgent):
                      self._records(data, tool_name="knowledge_resource_search")]
         if not resources:
             limitation = note or "No platform knowledge resources were returned."
+            prompt = json.dumps({
+                "question": request.question,
+                "conversation_context": request.context,
+                "instructions": (
+                    "Answer general academic or technical questions from general knowledge when possible. "
+                    "This platform has returned no knowledge sources for the question. Never invent T2S policies, "
+                    "database facts, source titles, or citations. If the question is platform-specific, state that "
+                    "it cannot be verified without a source and ask the user to provide the relevant material. "
+                    "For general questions, give a concise useful answer and distinguish it from verified platform content."
+                ),
+            }, ensure_ascii=False, default=str)
             return KnowledgeResponse(
                 answered=False,
-                answer="I can’t provide a platform-grounded answer because no knowledge resources are available.",
+                answer=self.invoke(user_input=prompt, system_prompt=KNOWLEDGE_FALLBACK_SYSTEM_PROMPT),
                 sources=[],
                 limitation=limitation,
             )

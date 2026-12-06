@@ -1,0 +1,47 @@
+# Root-level .dockerignore for building the T2S backend image.
+# Build context: repository root.
+# Dockerfile: t2s-backend/Dockerfile
+
+# Git
+.git/
+.gitignore
+
+# Secrets / environment (never copy .env into the image)
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Neon
+.neon/
+
+# Databases (SQLite etc. must not be shipped)
+*.db
+*.sqlite
+*.sqlite3
+
+# Frontend (not part of the backend image)
+frontend/
+
+# Backend local-only artifacts
+t2s-backend/.venv/
+t2s-backend/__pycache__/
+t2s-backend/.pytest_cache/
+t2s-backend/tests/
+t2s-backend/.dockerignore
+t2s-backend/.env
+t2s-backend/*.db
+
+# Repo-root docs / proposals (not needed at runtime)
+*.md
+Project_Proposal*.pdf

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, Enum as SAEnum, ForeignKey, Index, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, DateTime, Enum as SAEnum, ForeignKey, Index, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.enums import OpportunityApplicationStatus, OpportunityStatus, OpportunityType
@@ -22,7 +22,7 @@ class Opportunity(TimestampMixin, Base):
     organization: Mapped[str] = mapped_column(String(160), nullable=False)
     location: Mapped[str | None] = mapped_column(String(160))
     application_url: Mapped[str | None] = mapped_column(String(2048))
-    deadline: Mapped[datetime | None] = mapped_column()
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[OpportunityStatus] = mapped_column(SAEnum(OpportunityStatus, name="opportunity_status", native_enum=False, create_constraint=True, validate_strings=True), nullable=False, default=OpportunityStatus.DRAFT, server_default=OpportunityStatus.DRAFT.value)
 
     __table_args__ = (
@@ -41,7 +41,7 @@ class OpportunityApplication(TimestampMixin, Base):
     applicant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     status: Mapped[OpportunityApplicationStatus] = mapped_column(SAEnum(OpportunityApplicationStatus, name="opportunity_application_status", native_enum=False, create_constraint=True, validate_strings=True), nullable=False, default=OpportunityApplicationStatus.PENDING, server_default=OpportunityApplicationStatus.PENDING.value)
     cover_note: Mapped[str | None] = mapped_column(Text)
-    reviewed_at: Mapped[datetime | None] = mapped_column()
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         UniqueConstraint("opportunity_id", "applicant_id", name="uq_opportunity_applications_opportunity_applicant"),

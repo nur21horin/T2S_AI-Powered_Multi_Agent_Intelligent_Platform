@@ -2,6 +2,14 @@
 
 :root {
   color-scheme: dark;
+<<<<<<< HEAD
+  --background: #080b14;
+  --foreground: #ededed;
+  --surface: #0c1120;
+  --surface-raised: #111827;
+  --border-subtle: rgba(255, 255, 255, 0.1);
+  --text-muted: #9ca3af;
+=======
   --page: #061a2c;
   --surface: #082b40;
   --surface-raised: #0d3a52;
@@ -24,6 +32,7 @@ html[data-theme="light"] {
   --accent: #08aa79;
   --accent-strong: #07845f;
   --soft: #c7eee1;
+>>>>>>> origin/main
 }
 
 @theme inline {
@@ -33,6 +42,149 @@ html[data-theme="light"] {
   --font-mono: var(--font-geist-mono);
 }
 
+<<<<<<< HEAD
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f3f5f8;
+  --foreground: #1f2937;
+  --surface: #ffffff;
+  --surface-raised: #f8fafc;
+  --border-subtle: #dce2e9;
+  --text-muted: #64748b;
+}
+
+body {
+  min-height: 100%;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), sans-serif;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+html.theme-ready body,
+html.theme-ready body * {
+  transition-property:
+    background-color, border-color, color, fill, stroke, box-shadow, transform,
+    opacity, filter, backdrop-filter;
+  transition-duration: 180ms;
+  transition-timing-function: ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-ready body,
+  html.theme-ready body * {
+    transition-duration: 0ms;
+  }
+}
+
+:root[data-theme="light"] body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+:root[data-theme="light"] [class*="bg-[#0"],
+:root[data-theme="light"] [class*="bg-[#1"] {
+  background-color: var(--surface) !important;
+}
+
+:root[data-theme="light"] [class*="bg-white/"] {
+  background-color: var(--surface) !important;
+}
+
+:root[data-theme="light"] [class*="bg-black/"] {
+  background-color: #eef2f6 !important;
+}
+
+:root[data-theme="light"] [class*="border-white/"] {
+  border-color: var(--border-subtle) !important;
+}
+
+:root[data-theme="light"] .text-white,
+:root[data-theme="light"] .text-gray-100,
+:root[data-theme="light"] .text-gray-200 {
+  color: #1f2937 !important;
+}
+
+:root[data-theme="light"] .text-gray-300 {
+  color: #334155 !important;
+}
+
+:root[data-theme="light"] .text-gray-400 {
+  color: #475569 !important;
+}
+
+:root[data-theme="light"] .text-gray-500,
+:root[data-theme="light"] .text-gray-600 {
+  color: #64748b !important;
+}
+
+:root[data-theme="light"] .text-slate-300 {
+  color: #334155 !important;
+}
+
+:root[data-theme="light"] .text-slate-400 {
+  color: #475569 !important;
+}
+
+:root[data-theme="light"] .text-slate-500,
+:root[data-theme="light"] .text-slate-600 {
+  color: #64748b !important;
+}
+
+:root[data-theme="light"] [class*="hover:text-white"]:hover {
+  color: #0f172a !important;
+}
+
+:root[data-theme="light"] input,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] select {
+  color: #1f2937;
+}
+
+:root[data-theme="light"] input::placeholder,
+:root[data-theme="light"] textarea::placeholder {
+  color: #64748b;
+}
+
+:root[data-theme="light"] option {
+  background: #ffffff;
+  color: #1f2937;
+}
+
+:root[data-theme="light"] .theme-toggle {
+  border-color: #cbd5e1;
+  color: #b45309;
+}
+
+:root[data-theme="light"] .theme-toggle-floating {
+  background-color: #ffffff;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+}
+
+.theme-toggle-floating {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 60;
+  background-color: var(--surface);
+}
+
+:root[data-theme="light"] [class*="bg-violet-"].text-white,
+:root[data-theme="light"] [class*="bg-cyan-"].text-white,
+:root[data-theme="light"] [class*="bg-rose-"].text-white,
+:root[data-theme="light"] [class*="bg-red-"].text-white,
+:root[data-theme="light"] [class*="bg-blue-"].text-white,
+:root[data-theme="light"] [class*="bg-indigo-"].text-white,
+:root[data-theme="light"] [class*="bg-emerald-"].text-white,
+:root[data-theme="light"] [class*="bg-amber-"].text-white {
+  color: #ffffff !important;
+}
+
+html:has([data-theme-navbar]) .theme-toggle-floating {
+  display: none;
+=======
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
@@ -40,6 +192,7 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
   transition: background-color .2s ease, color .2s ease;
+>>>>>>> origin/main
 }
 button, a, input, textarea, select { transition-duration: .18s; }
 button { cursor: pointer; }

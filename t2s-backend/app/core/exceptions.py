@@ -85,9 +85,22 @@ async def _validation_exception_handler(_: Request, exc: RequestValidationError)
     return _error_response(422, "validation_error", "Request validation failed.", details)
 
 
-async def _unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.error("Unhandled exception", exc_info=exc)
-    return _error_response(500, "internal_error", "An unexpected error occurred.")
+    headers = None
+    origin = request.headers.get("origin")
+    settings = getattr(request.app.state, "settings", None)
+    if origin and settings and origin in settings.cors_allowed_origins:
+        # ServerErrorMiddleware emits this response outside the user middleware
+        # stack, so CORSMiddleware cannot add its headers after an unhandled error.
+        headers = {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Credentials": "true",
+            "Vary": "Origin",
+        }
+    return _error_response(
+        500, "internal_error", "An unexpected error occurred.", headers=headers
+    )
 
 
 def register_exception_handlers(app: FastAPI) -> None:

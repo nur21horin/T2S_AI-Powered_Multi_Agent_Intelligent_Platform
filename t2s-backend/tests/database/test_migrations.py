@@ -46,6 +46,7 @@ def test_model_package_imports_all_modules_for_metadata_registration():
 
     expected_modules = {
         "ai",
+        "ai_conversation",
         "audit_log",
         "auth_token",
         "evaluation",
@@ -61,6 +62,7 @@ def test_model_package_imports_all_modules_for_metadata_registration():
         "skill",
         "submission",
         "task",
+        "student_reminder",
         "team",
         "user",
     }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import ForeignKey, String, Uuid, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, String, Uuid, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -14,6 +14,10 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     normalized_name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
     users: Mapped[list["UserSkill"]] = relationship(back_populates="skill", cascade="all, delete-orphan")
+    resources: Mapped[list["Resource"]] = relationship(
+        secondary="resource_skills",
+        back_populates="skills",
+    )
 
 
 class UserSkill(Base):
@@ -25,6 +29,9 @@ class UserSkill(Base):
     skill_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("skills.id", ondelete="CASCADE"), primary_key=True
     )
+    category: Mapped[str | None] = mapped_column(String(80))
+    proficiency: Mapped[str] = mapped_column(String(24), nullable=False, default="beginner", server_default="beginner")
+    endorsement_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     user: Mapped["User"] = relationship(back_populates="skills")
     skill: Mapped[Skill] = relationship(back_populates="users")
 

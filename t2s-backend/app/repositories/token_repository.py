@@ -29,6 +29,7 @@ class TokenRepository:
             )
             .values(consumed_at=now)
             .returning(AuthToken.id)
+            .execution_options(synchronize_session=False)
         )
         return result.scalar_one_or_none() is not None
 
@@ -50,6 +51,7 @@ class TokenRepository:
             )
             .values(consumed_at=now)
             .returning(AuthToken.id)
+            .execution_options(synchronize_session=False)
         )
         return result.scalar_one_or_none() is not None
 

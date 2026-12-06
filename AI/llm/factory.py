@@ -103,11 +103,17 @@ class LLMFactory:
                     "GROQ_API_KEY is required for Groq provider",
                     details={"provider": "groq"}
                 )
+            temperature = kwargs.pop("temperature", None)
+            if temperature is None:
+                temperature = settings.llm.temperature
+            max_tokens = kwargs.pop("max_tokens", None)
+            if max_tokens is None:
+                max_tokens = settings.llm.max_tokens
             return provider_class(
                 api_key=api_key,
                 model=kwargs.pop("model", settings.llm.groq_model),
-                temperature=kwargs.pop("temperature", settings.llm.temperature),
-                max_tokens=kwargs.pop("max_tokens", settings.llm.max_tokens),
+                temperature=temperature,
+                max_tokens=max_tokens,
                 timeout=kwargs.pop("timeout", settings.llm.timeout),
                 max_retries=kwargs.pop("max_retries", settings.llm.max_retries),
             )
