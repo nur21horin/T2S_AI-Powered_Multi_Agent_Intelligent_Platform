@@ -32,7 +32,6 @@ def create_db_engine(settings: Settings, url: str | None = None) -> Engine:
         pool_pre_ping=True,  # drop dead connections (DB restarts, idle timeouts)
         connect_args={
             "connect_timeout": settings.db_connect_timeout,
-            "options": f"-c statement_timeout={settings.db_statement_timeout_ms}",
         },
     )
 
