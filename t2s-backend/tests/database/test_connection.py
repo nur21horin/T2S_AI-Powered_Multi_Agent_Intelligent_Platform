@@ -42,14 +42,36 @@ def test_app_starts_even_if_database_is_down():
         assert c.get("/api/v1/health").status_code == 200
 
 
-def test_statement_timeout_applied(db_client):
-    app = db_client.app
+def test_engine_connect_args_exclude_statement_timeout_for_pgbouncer(monkeypatch):
+    """Neon via PgBouncer rejects the statement_timeout startup parameter.
 
-    @app.get("/_test/timeout")
-    def show(db=Depends(get_db)) -> dict:
-        return {"v": db.execute(text("SHOW statement_timeout")).scalar()}
+    The pooled application engine must not send "-c statement_timeout=..." as a
+    startup option; only safe connection settings (connect_timeout) are preserved.
+    Engine creation is lazy, so no real database connection is needed here.
+    """
+    from app.db.session import create_db_engine
 
-    assert db_client.get("/_test/timeout").json() == {"v": "30s"}
+    captured: dict = {}
+
+    def fake_create_engine(url, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr("app.db.session.create_engine", fake_create_engine)
+
+    settings = Settings(
+        _env_file=None,
+        app_env="testing",
+        database_url=SecretStr("postgresql+psycopg://t2s:pw@host/db"),
+        db_connect_timeout=5,
+        db_pool_size=2,
+        db_max_overflow=0,
+    )
+    create_db_engine(settings)
+
+    connect_args = captured["connect_args"]
+    assert "options" not in connect_args
+    assert connect_args["connect_timeout"] == 5
 
 
 def test_no_connection_leak_after_success_and_error(db_client):
