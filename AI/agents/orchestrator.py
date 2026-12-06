@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from enum import Enum
@@ -26,6 +27,8 @@ from AI.schemas.specialists import (
     CareerRequest, KnowledgeRequest, ResearchRequest, TeamMatchingRequest,
 )
 from AI.schemas.student import StudentRequest
+
+logger = logging.getLogger(__name__)
 
 
 class AgentName(str, Enum):
@@ -240,6 +243,7 @@ class Orchestrator(BaseAgent):
             supplied_context = supplied_context[-4000:]
             context = f"{context}\nApplication context: {supplied_context}" if context else supplied_context
         context = context[-12000:]
+        inferred = self._infer_intents(request.query, request.conversation)
         routing_prompt = json.dumps({
             "query": request.query,
             "conversation_context": context,
@@ -272,20 +276,23 @@ class Orchestrator(BaseAgent):
                 "or unsupported requests."
             ),
         }, ensure_ascii=False)
-        try:
-            plan = self._structured_invoke(routing_prompt, RoutingPlan)
-        except LLMProviderError as exc:
-            if exc.details.get("rate_limited"):
-                return OrchestratorResponse(
-                    success=False,
-                    response=exc.message,
-                    request_id=request_id,
-                )
-            # Keep supported intents routable for non-rate-limit model failures.
-            plan = RoutingPlan(agents=self._infer_intents(request.query, request.conversation))
-        except Exception:
-            # Keep clear supported intents routable if the routing model returns malformed output.
-            plan = RoutingPlan(agents=self._infer_intents(request.query, request.conversation))
+        fast_route = len(inferred) == 1 and not re.search(r"\b(and|also|plus)\b", request.query, re.I)
+        if fast_route:
+            plan = RoutingPlan(agents=inferred)
+        else:
+            try:
+                plan = self._structured_invoke(routing_prompt, RoutingPlan)
+            except LLMProviderError as exc:
+                if exc.details.get("rate_limited"):
+                    return OrchestratorResponse(
+                        success=False,
+                        response=exc.message,
+                        request_id=request_id,
+                        retry_after_seconds=exc.details.get("retry_after_seconds"),
+                    )
+                plan = RoutingPlan(agents=inferred)
+            except Exception:
+                plan = RoutingPlan(agents=inferred)
         names = list(dict.fromkeys(item.value for item in plan.agents))
         contextual = (
             self._FOLLOW_UP_PATTERN.search(request.query)
@@ -303,6 +310,24 @@ class Orchestrator(BaseAgent):
         if self._RESEARCH_TEAM_PATTERN.search(request.query):
             names = [AgentName.TEAM.value]
         if not names:
+            try:
+                reply = self.invoke(user_input=request.query)
+                if reply and reply.strip():
+                    return OrchestratorResponse(
+                        success=True,
+                        response=reply.strip(),
+                        request_id=request_id,
+                    )
+            except LLMProviderError as exc:
+                if exc.details.get("rate_limited"):
+                    return OrchestratorResponse(
+                        success=False,
+                        response=exc.message,
+                        request_id=request_id,
+                        retry_after_seconds=exc.details.get("retry_after_seconds"),
+                    )
+            except Exception:
+                logger.exception("Direct LLM fallback failed (request_id=%s)", request_id)
             return OrchestratorResponse(
                 success=False,
                 response="I couldn't match that request to an available T2S specialist. Try asking about profiles and skills, learning tasks, careers, research, team matching, or platform knowledge.",
@@ -324,11 +349,7 @@ class Orchestrator(BaseAgent):
                 outcomes.append(AgentOutcome(
                     agent=name,
                     success=False,
-                    error=(
-                        exc.message
-                        if is_rate_limited
-                        else f"{name} could not complete this part of the request ({type(exc).__name__})."
-                    ),
+                    error=f"{name} could not complete this part of the request.",
                 ))
                 if is_rate_limited:
                     completed = any(item.success for item in outcomes)
@@ -343,6 +364,7 @@ class Orchestrator(BaseAgent):
                         routed_agents=names,
                         outcomes=outcomes,
                         request_id=request_id,
+                        retry_after_seconds=exc.details.get("retry_after_seconds"),
                     )
 
         successful = [item for item in outcomes if item.success]
@@ -369,13 +391,16 @@ class Orchestrator(BaseAgent):
             else:
                 summary = "No matching active public research teams are currently listed in the platform database."
         else:
-            summary = self._aggregate(request.query, successful, outcomes)
+            summary, retry_after = self._aggregate(request.query, successful, outcomes)
+        if self._RESEARCH_TEAM_PATTERN.search(request.query) and successful:
+            retry_after = None
         return OrchestratorResponse(
             success=bool(successful),
             response=summary,
             routed_agents=names,
             outcomes=outcomes,
             request_id=request_id,
+            retry_after_seconds=retry_after,
         )
 
     @classmethod
@@ -513,10 +538,11 @@ class Orchestrator(BaseAgent):
                 return operation
         return None
 
-    def _aggregate(self, query: str, successful: list[AgentOutcome], all_outcomes: list[AgentOutcome]) -> str:
+    def _aggregate(
+        self, query: str, successful: list[AgentOutcome], all_outcomes: list[AgentOutcome]
+    ) -> tuple[str, float | None]:
         if not successful:
-            failures = "; ".join(item.error or f"{item.agent} failed" for item in all_outcomes)
-            return f"I couldn't complete the request. {failures}"
+            return "I couldn't complete the request. Please try again.", None
         prompt = json.dumps({
             "user_query": query,
             "agent_results": [
@@ -527,12 +553,13 @@ class Orchestrator(BaseAgent):
             "instructions": "Summarize the supplied results clearly. Do not add facts or recommendations absent from them. Mention partial failures when relevant. Return JSON only.",
         }, ensure_ascii=False)
         try:
-            return self._structured_invoke(prompt, SummaryDraft).response
+            return self._structured_invoke(prompt, SummaryDraft).response, None
         except LLMProviderError as exc:
             if exc.details.get("rate_limited"):
                 return (
                     "I gathered the specialist results, but the AI service was rate-limited while preparing "
-                    "the final response. " + exc.message
+                    "the final response. " + exc.message,
+                    exc.details.get("retry_after_seconds"),
                 )
         except Exception:
             pass
@@ -540,7 +567,7 @@ class Orchestrator(BaseAgent):
         failed = [item.agent for item in all_outcomes if not item.success]
         if failed:
             sections.append("Could not complete: " + ", ".join(failed) + ".")
-        return "\n\n".join(sections)
+        return "\n\n".join(sections), None
 
     @staticmethod
     def _json_value(value: Any) -> Any:

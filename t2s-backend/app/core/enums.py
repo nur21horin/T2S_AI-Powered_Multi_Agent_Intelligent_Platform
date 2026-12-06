@@ -189,6 +189,7 @@ class StudentPortfolioRecordType(StrEnum):
     ACHIEVEMENT = "ACHIEVEMENT"
     COURSE = "COURSE"
     ACTIVITY = "ACTIVITY"
+    CERTIFICATION = "CERTIFICATION"
 
 
 class NotificationType(StrEnum):

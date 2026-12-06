@@ -43,6 +43,15 @@ class ProfileService:
             raise NotFoundError("Profile not found.")
         return profile, model_type[1]
 
+    def get_public_student(self, target_id: UUID) -> tuple[User, StudentProfile]:
+        target = self.db.get(User, target_id)
+        if target is None or not target.is_active or not target.is_verified or target.role != UserRole.STUDENT:
+            raise NotFoundError("Public profile not found.")
+        profile = self.db.scalar(select(StudentProfile).where(StudentProfile.user_id == target.id))
+        if profile is None or not profile.profile_public:
+            raise NotFoundError("Public profile not found.")
+        return target, profile
+
     def save(self, user: User, data: ProfileUpdate):
         model_type = _PROFILE_TYPES.get(user.role)
         if model_type is None:
@@ -54,7 +63,15 @@ class ProfileService:
         if disallowed:
             raise BadRequestError("Fields are not valid for this role.")
         values = {key: value for key, value in values.items() if key in allowed}
-        for key in ("linkedin_url", "github_url"):
+        if model_type[0] is StudentProfile:
+            start_year = values.get("start_year", profile.start_year if profile else None)
+            graduation_year = values.get("graduation_year", profile.graduation_year if profile else None)
+            if start_year is not None and graduation_year is not None and graduation_year < start_year:
+                raise BadRequestError("Graduation year must be on or after start year.")
+        for key in (
+            "linkedin_url", "github_url", "profile_picture_url", "cover_image_url",
+            "orcid_url", "google_scholar_url",
+        ):
             if values.get(key) is not None:
                 values[key] = str(values[key])
         try:

@@ -32,3 +32,4 @@ class OrchestratorResponse(BaseModel):
     routed_agents: list[str] = Field(default_factory=list)
     outcomes: list[AgentOutcome] = Field(default_factory=list)
     request_id: str
+    retry_after_seconds: float | None = None

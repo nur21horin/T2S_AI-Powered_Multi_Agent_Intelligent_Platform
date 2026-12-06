@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { apiRequest, ApiError, logout, type User } from "@/lib/api";
+import { ThemeToggle } from "@/components/ThemeProvider";
 
 const navigation = [
   { label: "Overview", href: "/dashboard", icon: "▦" },
@@ -131,7 +132,7 @@ function DashboardLayoutContent({
       </aside>
 
       <div className="min-w-0 flex-1 md:ml-64">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-white/10 bg-[#080b14]/90 px-5 py-4 backdrop-blur md:px-8">
+        <header data-theme-navbar className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-white/10 bg-[#080b14]/90 px-5 py-4 backdrop-blur md:px-8">
           <div className="flex items-center gap-3">
             <button type="button" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="rounded-lg border border-white/10 px-3 py-2 text-sm md:hidden">
               {menuOpen ? "Close" : "Menu"}
@@ -147,6 +148,7 @@ function DashboardLayoutContent({
             <Link className="text-sm text-gray-400 hover:text-white" href="/dashboard/profile">Profile</Link>
           </nav>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <span className="hidden text-sm text-gray-400 sm:block">
               {user?.full_name ?? "Personal workspace"}
             </span>

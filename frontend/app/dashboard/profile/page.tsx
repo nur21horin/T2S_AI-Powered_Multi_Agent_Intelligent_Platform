@@ -2,7 +2,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiRequest, type NamedItem, type Profile, type User } from "@/lib/api";
+import { ApiError, apiRequest, type NamedItem, type Profile, type User } from "@/lib/api";
+import StudentProfessionalProfile from "@/components/StudentProfessionalProfile";
 
 export default function ProfilePage() {
   const [user, setUser] = useState<User | null>(null);
@@ -20,15 +21,31 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    Promise.all([apiRequest<User>("/auth/me"), apiRequest<Profile>("/profiles/me")])
-      .then(([currentUser, currentProfile]) => {
+    let active = true;
+    const loadProfile = async () => {
+      try {
+        const currentUser = await apiRequest<User>("/auth/me");
+        let currentProfile: Profile;
+        try {
+          currentProfile = await apiRequest<Profile>("/profiles/me");
+        } catch (reason) {
+          if (!(reason instanceof ApiError && reason.status === 404)) throw reason;
+          currentProfile = await apiRequest<Profile>("/profiles/me", {
+            method: "PUT", body: JSON.stringify({}),
+          });
+        }
+        if (!active) return;
         setUser(currentUser); setProfile(currentProfile);
         setDepartment(currentProfile.department ?? "");
         setSemester(currentProfile.semester ?? "");
         setBio(currentProfile.bio ?? currentProfile.introduction ?? "");
         setLeaderboardVisible(currentProfile.leaderboard_visible ?? false);
-      })
-      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not load your profile."));
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : "Could not load your profile.");
+      }
+    };
+    void loadProfile();
+    return () => { active = false; };
   }, []);
 
   function addSkill() {
@@ -87,6 +104,10 @@ export default function ProfilePage() {
       const updated = await apiRequest<Profile>("/profiles/me", { method: "PUT", body: JSON.stringify(payload) });
       setProfile(updated); setMessage("Profile changes saved."); setError("");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save profile."); }
+  }
+
+  if (profile?.profile_type === "student" && user) {
+    return <StudentProfessionalProfile user={user} initialProfile={profile} />;
   }
 
   return (

@@ -188,9 +188,17 @@ class StudentProfileData(BaseModel):
     profile: dict[str, object] | None = None
 
 
+class StudentSkillDetailData(BaseModel):
+    name: str
+    category: str | None = None
+    proficiency: str
+    endorsement_count: int = 0
+
+
 class StudentSkillsData(BaseModel):
     skills: list[str]
     interests: list[str]
+    skill_details: list[StudentSkillDetailData] = Field(default_factory=list)
 
 
 class CandidateData(BaseModel):

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import ProjectStatus, ProjectVisibility, StudentPortfolioRecordType, UserRole
@@ -108,30 +108,33 @@ class LeaderboardService:
             Project.status != ProjectStatus.ARCHIVED,
         )
         if not is_owner:
-            project_query = project_query.where(public_projects)
+            project_query = project_query.where(public_projects) if profile.projects_public else project_query.where(False)
         projects = list(
             self.db.scalars(project_query.order_by(Project.created_at.desc(), Project.id))
         )
-        records = list(
-            self.db.scalars(
-                select(StudentPortfolioRecord)
-                .where(StudentPortfolioRecord.user_id == student_id)
-                .order_by(StudentPortfolioRecord.occurred_at.desc(), StudentPortfolioRecord.id)
+        records = []
+        if is_owner or profile.records_public:
+            records = list(
+                self.db.scalars(
+                    select(StudentPortfolioRecord)
+                    .where(StudentPortfolioRecord.user_id == student_id)
+                    .order_by(StudentPortfolioRecord.occurred_at.desc(), StudentPortfolioRecord.id)
+                )
             )
-        )
         achievements = self._records(records, StudentPortfolioRecordType.ACHIEVEMENT)
         courses = self._records(records, StudentPortfolioRecordType.COURSE)
         activities = self._records(records, StudentPortfolioRecordType.ACTIVITY)
-        skills = self._skills_for([student_id]).get(student_id, [])
+        skills = self._skills_for([student_id]).get(student_id, []) if is_owner or profile.skills_public else []
+        education_visible = is_owner or profile.education_public
         return StudentLeaderboardProfile(
             user_id=user.id,
             full_name=user.full_name,
-            department=profile.department,
-            graduation_year=profile.graduation_year,
-            academic_year=profile.academic_year,
-            semester=profile.semester,
-            cgpa=float(profile.cgpa) if profile.cgpa is not None else None,
-            bio=profile.bio,
+            department=profile.department if education_visible else None,
+            graduation_year=profile.graduation_year if education_visible else None,
+            academic_year=profile.academic_year if education_visible else None,
+            semester=profile.semester if education_visible else None,
+            cgpa=float(profile.cgpa) if (is_owner or profile.cgpa_public) and profile.cgpa is not None else None,
+            bio=profile.bio if is_owner or profile.profile_public else None,
             skills=skills,
             projects=[
                 StudentProjectRead(
@@ -176,9 +179,18 @@ class LeaderboardService:
             select(
                 User.id.label("user_id"),
                 User.full_name.label("full_name"),
-                StudentProfile.department.label("department"),
-                StudentProfile.graduation_year.label("graduation_year"),
-                StudentProfile.cgpa.label("cgpa"),
+                case(
+                    (StudentProfile.education_public.is_(True), StudentProfile.department),
+                    else_=None,
+                ).label("department"),
+                case(
+                    (StudentProfile.education_public.is_(True), StudentProfile.graduation_year),
+                    else_=None,
+                ).label("graduation_year"),
+                case(
+                    (StudentProfile.cgpa_public.is_(True), StudentProfile.cgpa),
+                    else_=None,
+                ).label("cgpa"),
                 skill_count.label("skill_count"),
                 project_count.label("project_count"),
                 achievements.label("achievement_count"),
@@ -186,7 +198,10 @@ class LeaderboardService:
                 activities.label("activity_count"),
                 score.label("skill_activity_score"),
                 func.rank()
-                .over(order_by=StudentProfile.cgpa.desc().nulls_last())
+                .over(order_by=case(
+                    (StudentProfile.cgpa_public.is_(True), StudentProfile.cgpa),
+                    else_=None,
+                ).desc().nulls_last())
                 .label("academic_rank"),
                 func.rank().over(order_by=score.desc()).label("skill_activity_rank"),
             )
@@ -258,7 +273,9 @@ class LeaderboardService:
         rows = self.db.execute(
             select(UserSkill.user_id, Skill.name)
             .join(Skill, Skill.id == UserSkill.skill_id)
+            .join(StudentProfile, StudentProfile.user_id == UserSkill.user_id)
             .where(UserSkill.user_id.in_(user_ids))
+            .where(StudentProfile.skills_public.is_(True))
             .order_by(Skill.name)
         ).all()
         for user_id, name in rows:

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from datetime import date
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Numeric, String, Text, Uuid
+from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.mixins import TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class StudentProfile(TimestampMixin, Base):
@@ -19,16 +24,84 @@ class StudentProfile(TimestampMixin, Base):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     department: Mapped[str | None] = mapped_column(String(120))
+    headline: Mapped[str | None] = mapped_column(String(180))
+    university: Mapped[str | None] = mapped_column(String(180))
+    location: Mapped[str | None] = mapped_column(String(120))
+    profile_picture_url: Mapped[str | None] = mapped_column(String(2048))
+    cover_image_url: Mapped[str | None] = mapped_column(String(2048))
+    degree: Mapped[str | None] = mapped_column(String(120))
+    major: Mapped[str | None] = mapped_column(String(120))
+    start_year: Mapped[int | None] = mapped_column()
     academic_year: Mapped[int | None] = mapped_column()
     semester: Mapped[str | None] = mapped_column(String(60))
     graduation_year: Mapped[int | None] = mapped_column()
     cgpa: Mapped[float | None] = mapped_column(Numeric(4, 2))
+    career_goals: Mapped[str | None] = mapped_column(Text)
+    orcid_url: Mapped[str | None] = mapped_column(String(2048))
+    google_scholar_url: Mapped[str | None] = mapped_column(String(2048))
     leaderboard_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    profile_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    education_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    cgpa_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    skills_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    experience_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    projects_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    publications_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    records_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     technical_background: Mapped[str | None] = mapped_column(Text)
     bio: Mapped[str | None] = mapped_column(Text)
     learning_goals: Mapped[str | None] = mapped_column(Text)
     skills_discoverable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     user: Mapped["User"] = relationship("User", back_populates="student_profile")
+    experiences: Mapped[list["StudentExperience"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan",
+        order_by="StudentExperience.start_date.desc()",
+    )
+    publications: Mapped[list["StudentPublication"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan",
+        order_by="StudentPublication.published_at.desc()",
+    )
+
+
+class StudentExperience(TimestampMixin, Base):
+    __tablename__ = "student_experiences"
+    __table_args__ = (
+        CheckConstraint("end_date IS NULL OR end_date >= start_date", name="experience_date_order"),
+        Index("ix_student_experiences_profile_dates", "profile_id", "start_date"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    profile_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("student_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    experience_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    organization: Mapped[str] = mapped_column(String(160), nullable=False)
+    position: Mapped[str] = mapped_column(String(160), nullable=False)
+    employment_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    description: Mapped[str | None] = mapped_column(Text)
+    profile: Mapped[StudentProfile] = relationship(back_populates="experiences")
+
+
+class StudentPublication(TimestampMixin, Base):
+    __tablename__ = "student_publications"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "doi", name="uq_student_publications_profile_doi"),
+        Index("ix_student_publications_profile_date", "profile_id", "published_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    profile_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("student_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    research_project: Mapped[str | None] = mapped_column(String(240))
+    doi: Mapped[str | None] = mapped_column(String(180))
+    venue: Mapped[str | None] = mapped_column(String(200))
+    published_at: Mapped[date | None] = mapped_column(Date)
+    url: Mapped[str | None] = mapped_column(String(2048))
+    profile: Mapped[StudentProfile] = relationship(back_populates="publications")
 
 
 class TeacherProfile(TimestampMixin, Base):

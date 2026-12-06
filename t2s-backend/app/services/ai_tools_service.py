@@ -159,7 +159,11 @@ class AIToolsService:
         if kind == "student":
             data = {
                 key: data.get(key)
-                for key in ("department", "academic_year", "semester", "technical_background", "learning_goals")
+                for key in (
+                    "department", "headline", "university", "location", "degree", "major",
+                    "start_year", "academic_year", "semester", "graduation_year", "bio",
+                    "career_goals", "technical_background", "learning_goals",
+                )
                 if data.get(key) is not None
             }
         return _result(StudentProfileData(user_id=self.actor.id, role=self.actor.role.value,
@@ -168,9 +172,29 @@ class AIToolsService:
     def get_student_skills(self, arguments: ProfileInput | dict[str, Any] | None = None) -> dict[str, Any]:
         _input(ProfileInput, arguments)
         # Reuse service-level access semantics; querying relationship rows only reads caller data.
-        skills = list(self.db.scalars(select(Skill.name).join(UserSkill).where(UserSkill.user_id == self.actor.id)))
+        skills = list(self.db.scalars(
+            select(Skill.name).join(UserSkill).where(UserSkill.user_id == self.actor.id)
+        ))
         interests = list(self.db.scalars(select(Interest.name).join(UserInterest).where(UserInterest.user_id == self.actor.id)))
-        return _result(StudentSkillsData(skills=skills, interests=interests))
+        skill_rows = self.db.execute(
+            select(Skill.name, UserSkill.category, UserSkill.proficiency, UserSkill.endorsement_count)
+            .join(UserSkill, UserSkill.skill_id == Skill.id)
+            .where(UserSkill.user_id == self.actor.id)
+            .order_by(Skill.name)
+        ).all()
+        skill_details = [
+            {
+                "name": row.name,
+                "category": row.category,
+                "proficiency": row.proficiency,
+                "endorsement_count": row.endorsement_count,
+            }
+            for row in skill_rows
+        ]
+        result = StudentSkillsData(
+            skills=skills, interests=interests, skill_details=skill_details
+        ).model_dump(exclude={"skill_details"} if not skill_details else set())
+        return _result(result)
 
     def get_student_progress(self, arguments: ProfileInput | dict[str, Any] | None = None) -> dict[str, Any]:
         _input(ProfileInput, arguments)

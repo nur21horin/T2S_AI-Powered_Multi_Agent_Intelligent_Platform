@@ -22,7 +22,20 @@ class ProjectService:
         self.db = db
 
     def create(self, actor: User, data: ProjectCreate) -> Project:
-        project = Project(owner_id=actor.id, title=data.title.strip(), description=data.description, objectives=data.objectives, project_type=data.project_type, visibility=data.visibility)
+        project = Project(
+            owner_id=actor.id,
+            title=data.title.strip(),
+            description=data.description,
+            objectives=data.objectives,
+            project_type=data.project_type,
+            technologies=[item.strip() for item in data.technologies if item.strip()],
+            github_url=str(data.github_url) if data.github_url else None,
+            live_demo_url=str(data.live_demo_url) if data.live_demo_url else None,
+            image_url=str(data.image_url) if data.image_url else None,
+            contributors=[item.strip() for item in data.contributors if item.strip()],
+            visibility=data.visibility,
+            status=data.status,
+        )
         self.db.add(project)
         self.db.commit()
         self.db.refresh(project)
@@ -56,6 +69,10 @@ class ProjectService:
         for key, value in data.model_dump(exclude_unset=True).items():
             if key == "title" and value is not None:
                 value = value.strip()
+            if key in {"github_url", "live_demo_url", "image_url"} and value is not None:
+                value = str(value)
+            if key in {"technologies", "contributors"} and value is not None:
+                value = [item.strip() for item in value if item.strip()]
             setattr(project, key, value)
         self.db.commit()
         self.db.refresh(project)

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import random
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -19,6 +21,7 @@ from AI.llm.providers.base import BaseLLMProvider
 
 
 RATE_LIMIT_MESSAGE = "The AI service is temporarily rate-limited. Please try again shortly."
+logger = logging.getLogger(__name__)
 
 
 class GroqProvider(BaseLLMProvider):
@@ -26,8 +29,9 @@ class GroqProvider(BaseLLMProvider):
 
     BASE_RETRY_DELAY_SECONDS = 0.5
     MAX_RETRY_DELAY_SECONDS = 8.0
-    MAX_PROVIDER_RETRY_AFTER_SECONDS = 30.0
-    MAX_TOTAL_RETRY_WAIT_SECONDS = 15.0
+    MAX_PROVIDER_RETRY_AFTER_SECONDS = 60.0
+    MAX_TOTAL_RETRY_WAIT_SECONDS = 45.0
+    MAX_CONCURRENT_REQUESTS = 2
 
     def __init__(
         self,
@@ -46,6 +50,7 @@ class GroqProvider(BaseLLMProvider):
             )
         super().__init__(model, temperature, max_tokens, timeout, max_retries)
         self.api_key = api_key.strip()
+        self._request_semaphore = threading.BoundedSemaphore(self.MAX_CONCURRENT_REQUESTS)
 
     def _create_client(self) -> ChatGroq:
         """Create ChatGroq with its internal retry loop disabled."""
@@ -64,7 +69,9 @@ class GroqProvider(BaseLLMProvider):
             self.BASE_RETRY_DELAY_SECONDS * (2 ** retry_index),
         )
         jitter = random.uniform(0.0, min(self.BASE_RETRY_DELAY_SECONDS, self.MAX_RETRY_DELAY_SECONDS - ceiling))
-        return max(ceiling + jitter, retry_after or 0.0)
+        if retry_after is not None:
+            return retry_after + random.uniform(0.0, self.BASE_RETRY_DELAY_SECONDS)
+        return ceiling + jitter
 
     @staticmethod
     def _status_code(exc: Exception) -> int | None:
@@ -82,6 +89,29 @@ class GroqProvider(BaseLLMProvider):
         response = getattr(exc, "response", None)
         return getattr(response, "headers", None) or getattr(exc, "headers", None) or {}
 
+    @staticmethod
+    def _parse_retry_after(value: Any) -> float | None:
+        if value is None:
+            return None
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            text = str(value).strip()
+            if re.fullmatch(r"(?:(?:\d+(?:\.\d+)?)(?:ms|s|m|h))+", text, re.IGNORECASE):
+                seconds = 0.0
+                for amount, unit in re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h)", text, re.IGNORECASE):
+                    multiplier = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}[unit.lower()]
+                    seconds += float(amount) * multiplier
+            else:
+                try:
+                    retry_at = parsedate_to_datetime(text)
+                    if retry_at.tzinfo is None:
+                        retry_at = retry_at.replace(tzinfo=timezone.utc)
+                    seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
+                except (TypeError, ValueError, OverflowError):
+                    return None
+        return seconds if seconds >= 0 else None
+
     @classmethod
     def _retry_after_seconds(cls, exc: Exception) -> float | None:
         direct = getattr(exc, "retry_after", None)
@@ -89,32 +119,48 @@ class GroqProvider(BaseLLMProvider):
         headers = cls._headers(exc)
         if hasattr(headers, "items"):
             lowered = {str(key).lower(): value for key, value in headers.items()}
-            candidates.extend((lowered.get("retry-after"), lowered.get("x-ratelimit-reset-requests")))
-        for value in candidates:
-            if value is None:
-                continue
-            try:
-                seconds = float(value)
-            except (TypeError, ValueError):
-                text = str(value).strip()
-                duration = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(ms|s|m)?", text, re.IGNORECASE)
-                if duration:
-                    seconds = float(duration.group(1))
-                    unit = (duration.group(2) or "s").lower()
-                    seconds = seconds / 1000 if unit == "ms" else seconds * 60 if unit == "m" else seconds
-                else:
-                    try:
-                        retry_at = parsedate_to_datetime(text)
-                        if retry_at.tzinfo is None:
-                            retry_at = retry_at.replace(tzinfo=timezone.utc)
-                        seconds = (retry_at - datetime.now(timezone.utc)).total_seconds()
-                    except (TypeError, ValueError, OverflowError):
-                        continue
-            if seconds >= 0:
-                return seconds
-        return None
+            candidates.extend((
+                lowered.get("retry-after"),
+                lowered.get("x-ratelimit-reset-requests"),
+                lowered.get("x-ratelimit-reset-tokens"),
+            ))
+        parsed = [seconds for value in candidates if (seconds := cls._parse_retry_after(value)) is not None]
+        return max(parsed) if parsed else None
 
-    def _rate_limited_error(self, retry_after: float | None) -> LLMProviderError:
+    @classmethod
+    def _rate_limit_metadata(cls, exc: Exception, retry_after: float | None) -> dict[str, Any]:
+        headers = cls._headers(exc)
+        lowered = {str(key).lower(): value for key, value in headers.items()} if hasattr(headers, "items") else {}
+
+        def number(name: str) -> float | None:
+            try:
+                return float(lowered[name])
+            except (KeyError, TypeError, ValueError):
+                return None
+
+        requests_remaining = number("x-ratelimit-remaining-requests")
+        tokens_remaining = number("x-ratelimit-remaining-tokens")
+        error_text = str(getattr(exc, "message", "") or exc).lower()
+        if "tokens per minute" in error_text or re.search(r"\btpm\b", error_text):
+            limit_type = "tpm"
+        elif "requests per minute" in error_text or re.search(r"\brpm\b", error_text):
+            limit_type = "rpm"
+        elif tokens_remaining is not None and tokens_remaining <= 0:
+            limit_type = "tpm"
+        elif requests_remaining is not None and requests_remaining <= 0:
+            limit_type = "rpm"
+        else:
+            limit_type = "unknown"
+        return {
+            "rate_limit_type": limit_type,
+            "retry_after_seconds": retry_after,
+            "requests_remaining": requests_remaining,
+            "tokens_remaining": tokens_remaining,
+            "requests_limit": number("x-ratelimit-limit-requests"),
+            "tokens_limit": number("x-ratelimit-limit-tokens"),
+        }
+
+    def _rate_limited_error(self, retry_after: float | None, details: dict[str, Any] | None = None) -> LLMProviderError:
         message = RATE_LIMIT_MESSAGE
         if retry_after is not None and retry_after > 0:
             message = (
@@ -127,7 +173,7 @@ class GroqProvider(BaseLLMProvider):
             details={
                 "model": self.model,
                 "rate_limited": True,
-                "retry_after_seconds": retry_after,
+                **(details or {"retry_after_seconds": retry_after}),
             },
         )
 
@@ -140,6 +186,10 @@ class GroqProvider(BaseLLMProvider):
 
     def invoke(self, messages: list[BaseMessage]) -> LLMResult:
         """Invoke Groq and retry only 429 responses, preserving LangChain's result type."""
+        with self._request_semaphore:
+            return self._invoke_with_retries(messages)
+
+    def _invoke_with_retries(self, messages: list[BaseMessage]) -> LLMResult:
         retries = max(0, int(self.max_retries))
         total_wait = 0.0
         for attempt in range(retries + 1):
@@ -150,20 +200,34 @@ class GroqProvider(BaseLLMProvider):
                 if self._status_code(exc) != 429:
                     raise self._provider_error() from None
                 retry_after = self._retry_after_seconds(exc)
+                details = self._rate_limit_metadata(exc, retry_after)
+                logger.warning(
+                    "Groq rate limited (type=%s, retry_after_seconds=%s, requests_remaining=%s, "
+                    "tokens_remaining=%s, attempt=%s)",
+                    details["rate_limit_type"], retry_after, details["requests_remaining"],
+                    details["tokens_remaining"], attempt + 1,
+                )
                 if attempt >= retries or (
                     retry_after is not None
                     and retry_after > self.MAX_PROVIDER_RETRY_AFTER_SECONDS
                 ):
-                    raise self._rate_limited_error(retry_after) from None
+                    raise self._rate_limited_error(retry_after, details) from None
                 delay = self._retry_delay(attempt, retry_after)
                 if total_wait + delay > self.MAX_TOTAL_RETRY_WAIT_SECONDS:
-                    raise self._rate_limited_error(retry_after) from None
+                    raise self._rate_limited_error(retry_after, details) from None
                 time.sleep(delay)
                 total_wait += delay
         raise self._rate_limited_error(None)
 
     async def ainvoke(self, messages: list[BaseMessage]) -> LLMResult:
         """Async counterpart to invoke with the same bounded 429 policy."""
+        await asyncio.to_thread(self._request_semaphore.acquire)
+        try:
+            return await self._ainvoke_with_retries(messages)
+        finally:
+            self._request_semaphore.release()
+
+    async def _ainvoke_with_retries(self, messages: list[BaseMessage]) -> LLMResult:
         retries = max(0, int(self.max_retries))
         total_wait = 0.0
         for attempt in range(retries + 1):
@@ -174,14 +238,21 @@ class GroqProvider(BaseLLMProvider):
                 if self._status_code(exc) != 429:
                     raise self._provider_error() from None
                 retry_after = self._retry_after_seconds(exc)
+                details = self._rate_limit_metadata(exc, retry_after)
+                logger.warning(
+                    "Groq rate limited (type=%s, retry_after_seconds=%s, requests_remaining=%s, "
+                    "tokens_remaining=%s, attempt=%s)",
+                    details["rate_limit_type"], retry_after, details["requests_remaining"],
+                    details["tokens_remaining"], attempt + 1,
+                )
                 if attempt >= retries or (
                     retry_after is not None
                     and retry_after > self.MAX_PROVIDER_RETRY_AFTER_SECONDS
                 ):
-                    raise self._rate_limited_error(retry_after) from None
+                    raise self._rate_limited_error(retry_after, details) from None
                 delay = self._retry_delay(attempt, retry_after)
                 if total_wait + delay > self.MAX_TOTAL_RETRY_WAIT_SECONDS:
-                    raise self._rate_limited_error(retry_after) from None
+                    raise self._rate_limited_error(retry_after, details) from None
                 await asyncio.sleep(delay)
                 total_wait += delay
         raise self._rate_limited_error(None)

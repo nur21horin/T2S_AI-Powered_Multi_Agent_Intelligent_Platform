@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ThemeToggle } from "@/components/ThemeProvider";
 
 const skills = [
   { icon: "✳", title: "Artificial Intelligence", tag: "AI & ML", color: "violet", level: "High demand" },
@@ -28,7 +29,7 @@ export default function Home() {
   return (
     <main className="min-h-screen overflow-hidden bg-[#080B14] text-white selection:bg-violet-500/40">
       {/* Navigation */}
-      <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#080B14]/85 backdrop-blur-2xl">
+      <header data-theme-navbar className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#080B14]/85 backdrop-blur-2xl">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <a href="#home" className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-400 to-indigo-600 text-lg font-black shadow-lg shadow-violet-500/20">
@@ -47,6 +48,7 @@ export default function Home() {
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
+            <ThemeToggle />
             <Link href="/login" className="text-sm font-medium text-slate-300 transition hover:text-white">Log in</Link>
             <Link href="/register" className="rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-violet-200 sm:px-5">Create account <span aria-hidden="true">↗</span></Link>
           </div>

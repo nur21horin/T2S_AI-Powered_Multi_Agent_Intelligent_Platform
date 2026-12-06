@@ -4,7 +4,7 @@ import uuid
 from typing import Any, Optional
 
 from AI.agents.platform_agent import PlatformAgent, PlatformToolCaller
-from AI.exceptions import AgentError, ToolError, ValidationError
+from AI.exceptions import AgentError, LLMProviderError, ToolError, ValidationError
 from AI.prompts.task import (
     TASK_GENERATION_SYSTEM_PROMPT,
     TASK_GENERATION_USER_PROMPT,
@@ -216,6 +216,8 @@ class TaskAgent(PlatformAgent):
                 user_input=user_prompt,
                 system_prompt=TASK_GENERATION_SYSTEM_PROMPT
             )
+        except LLMProviderError:
+            raise
         except Exception as e:
             raise AgentError(f"LLM invocation failed: {str(e)}", agent_name=self.agent_name) from e
         
@@ -263,6 +265,8 @@ class TaskAgent(PlatformAgent):
                 user_input=user_prompt,
                 system_prompt=TASK_EVALUATION_SYSTEM_PROMPT
             )
+        except LLMProviderError:
+            raise
         except Exception as e:
             raise AgentError(f"LLM invocation failed: {str(e)}", agent_name=self.agent_name) from e
         
@@ -344,6 +348,8 @@ class TaskAgent(PlatformAgent):
                 user_input=user_prompt,
                 system_prompt=TASK_PROGRESS_SYSTEM_PROMPT
             )
+        except LLMProviderError:
+            raise
         except Exception as e:
             raise AgentError(f"LLM invocation failed: {str(e)}", agent_name=self.agent_name) from e
         

@@ -31,6 +31,13 @@ export type Profile = {
   academic_year?: number | null; semester?: string | null; technical_background?: string | null;
   graduation_year?: number | null; cgpa?: number | null; leaderboard_visible?: boolean | null;
   bio?: string | null; learning_goals?: string | null; skills_discoverable?: boolean | null;
+  headline?: string | null; university?: string | null; location?: string | null;
+  profile_picture_url?: string | null; cover_image_url?: string | null;
+  degree?: string | null; major?: string | null; start_year?: number | null;
+  career_goals?: string | null; orcid_url?: string | null; google_scholar_url?: string | null;
+  profile_public?: boolean; education_public?: boolean; cgpa_public?: boolean;
+  skills_public?: boolean; experience_public?: boolean; projects_public?: boolean;
+  publications_public?: boolean; records_public?: boolean;
   designation?: string | null; introduction?: string | null; areas_of_expertise?: string | null;
   research_interests?: string | null; mentorship_interests?: string | null;
   graduation_program?: string | null; professional_background?: string | null;
@@ -54,7 +61,44 @@ export type RoomMembershipRequest = {
 };
 export type Task = { id: string; room_id: string; creator_id: string; title: string; description: string | null; instructions: string | null; difficulty: string; status: string; starts_at: string | null; due_at: string | null; max_score: number; allow_resubmission: boolean; max_attempts: number | null };
 export type Progress = { user_id: string; room_id: string | null; total_tasks: number; completed_tasks: number; pending_tasks: number; awaiting_review: number; evaluated_tasks: number; average_score: number | null; total_earned_score: number; total_possible_score: number; completion_percentage: number };
-export type Project = { id: string; owner_id: string; team_id: string | null; title: string; description: string | null; objectives: string | null; project_type: string | null; visibility: string; status: string };
+export type ProfileSkill = {
+  skill_id: string; name: string; category: string | null;
+  proficiency: "beginner" | "intermediate" | "advanced" | "expert";
+  endorsement_count: number;
+};
+export type ProfileExperience = {
+  id: string; profile_id: string;
+  experience_type: "job" | "internship" | "research_fellowship" | "teaching" | "other";
+  organization: string; position: string;
+  employment_type: "full_time" | "part_time" | "contract" | "internship" | "volunteer" | "other";
+  start_date: string; end_date: string | null; description: string | null;
+};
+export type ProfilePublication = {
+  id: string; profile_id: string; title: string; research_project: string | null;
+  doi: string | null; venue: string | null; published_at: string | null; url: string | null;
+};
+export type ProfilePortfolioRecord = {
+  id: string; record_type: "ACHIEVEMENT" | "CERTIFICATION"; title: string;
+  description: string | null; issuing_organization: string | null;
+  credential_url: string | null; occurred_at: string | null;
+};
+export type Project = {
+  id: string; owner_id: string; team_id: string | null; title: string;
+  description: string | null; objectives: string | null; project_type: string | null;
+  technologies: string[]; github_url: string | null; live_demo_url: string | null;
+  image_url: string | null; contributors: string[]; visibility: string; status: string;
+};
+export type PublicStudentProfile = {
+  user_id: string; full_name: string; headline: string | null;
+  university: string | null; department: string | null; location: string | null;
+  profile_picture_url: string | null; cover_image_url: string | null; bio: string | null;
+  career_goals: string | null; degree: string | null; major: string | null;
+  start_year: number | null; graduation_year: number | null; cgpa: number | null;
+  orcid_url: string | null; google_scholar_url: string | null;
+  interests: string[];
+  skills: ProfileSkill[]; experiences: ProfileExperience[];
+  publications: ProfilePublication[]; projects: Project[]; records: ProfilePortfolioRecord[];
+};
 export type Team = { id: string; owner_id: string; name: string; description: string | null; visibility: string; status: string };
 export type Opportunity = { id: string; owner_id: string; title: string; description: string; opportunity_type: string; organization: string; location: string | null; application_url: string | null; deadline: string | null; status: string };
 export type AlumniDashboardStats = {
@@ -304,6 +348,15 @@ export async function sendAIChat(
 
 export async function getAIConversation(conversationId: string): Promise<AIConversationHistory> {
   return apiRequest<AIConversationHistory>(`/ai/conversations/${conversationId}`);
+}
+
+export async function getPublicStudentProfile(userId: string): Promise<PublicStudentProfile> {
+  const response = await fetch(
+    `${API_BASE_URL}/profiles/${encodeURIComponent(userId)}/public`,
+    { cache: "no-store" },
+  );
+  if (!response.ok) throw await responseError(response);
+  return await response.json() as PublicStudentProfile;
 }
 
 function clearAuthTokens(): void {

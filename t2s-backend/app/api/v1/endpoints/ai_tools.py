@@ -121,4 +121,5 @@ def chat(
         agent_results=[AIAgentResult.model_validate(item.model_dump(mode="json")) for item in result.outcomes],
         request_id=result.request_id,
         conversation_id=conversation_id,
+        retry_after_seconds=result.retry_after_seconds,
     )

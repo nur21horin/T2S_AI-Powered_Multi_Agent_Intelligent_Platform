@@ -41,6 +41,7 @@ class AIChatResponse(BaseModel):
     agent_results: list[AIAgentResult] = Field(default_factory=list)
     request_id: str
     conversation_id: UUID | None = None
+    retry_after_seconds: float | None = None
 
 
 class AIConversationHistory(BaseModel):

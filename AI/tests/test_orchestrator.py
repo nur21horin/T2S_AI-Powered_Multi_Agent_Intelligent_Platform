@@ -325,7 +325,7 @@ def test_rate_limit_during_routing_returns_safe_message_without_fallback_calls(m
                          provider="GroqProvider", details={"rate_limited": True})
     ))
 
-    response = orchestrator.run(OrchestratorRequest(query="Help me plan my career"))
+    response = orchestrator.run(OrchestratorRequest(query="Tell me about quantum entanglement"))
 
     assert response.success is False
     assert response.routed_agents == []
@@ -374,7 +374,6 @@ def test_rate_limit_during_final_summary_returns_friendly_partial_result(monkeyp
     agents = {name: AgentStub() for name in Orchestrator.AGENT_NAMES}
     orchestrator = Orchestrator(agents=agents, llm_provider=MockLLMProvider(mock_response="{}"))
     calls = [
-        '{"agents": ["CareerAgent"]}',
         LLMProviderError("The AI service is temporarily rate-limited. Please try again shortly.",
                          provider="GroqProvider", details={"rate_limited": True}),
     ]

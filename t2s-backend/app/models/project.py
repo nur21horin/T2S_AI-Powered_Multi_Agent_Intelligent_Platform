@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Enum as SAEnum, ForeignKey, Index, String, Text, Uuid
+from sqlalchemy import JSON, CheckConstraint, Enum as SAEnum, ForeignKey, Index, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.enums import ProjectStatus, ProjectVisibility
@@ -20,6 +20,11 @@ class Project(TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     objectives: Mapped[str | None] = mapped_column(Text)
     project_type: Mapped[str | None] = mapped_column(String(80))
+    technologies: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    github_url: Mapped[str | None] = mapped_column(String(2048))
+    live_demo_url: Mapped[str | None] = mapped_column(String(2048))
+    image_url: Mapped[str | None] = mapped_column(String(2048))
+    contributors: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     visibility: Mapped[ProjectVisibility] = mapped_column(SAEnum(ProjectVisibility, name="project_visibility", native_enum=False, create_constraint=True, validate_strings=True), nullable=False, default=ProjectVisibility.PRIVATE, server_default=ProjectVisibility.PRIVATE.value)
     status: Mapped[ProjectStatus] = mapped_column(SAEnum(ProjectStatus, name="project_status", native_enum=False, create_constraint=True, validate_strings=True), nullable=False, default=ProjectStatus.DRAFT, server_default=ProjectStatus.DRAFT.value)
     owner: Mapped["User"] = relationship("User", back_populates="owned_projects")

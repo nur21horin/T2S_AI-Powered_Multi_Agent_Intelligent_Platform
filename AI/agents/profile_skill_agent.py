@@ -4,7 +4,7 @@ import uuid
 from typing import Any, Optional
 
 from AI.agents.platform_agent import PlatformAgent, PlatformToolCaller
-from AI.exceptions import AgentError, ToolError, ValidationError
+from AI.exceptions import AgentError, LLMProviderError, ToolError, ValidationError
 from AI.prompts.profile_skill import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from AI.schemas.profile_skill import (
     ProfileAnalysisResult,
@@ -123,6 +123,7 @@ class ProfileSkillAgent(PlatformAgent):
             saved_skills = {
                 "skills": skills_data.get("skills", []),
                 "interests": skills_data.get("interests", []),
+                "skill_details": skills_data.get("skill_details", []),
             } if isinstance(skills_data, dict) else {"skills": [], "interests": []}
             structured_data = json.dumps({
                 "user_provided": structured_data,
@@ -153,6 +154,8 @@ class ProfileSkillAgent(PlatformAgent):
         # Invoke LLM
         try:
             raw_response = self.invoke(user_input=user_prompt)
+        except LLMProviderError:
+            raise
         except Exception as e:
             raise AgentError(
                 f"LLM invocation failed: {str(e)}",

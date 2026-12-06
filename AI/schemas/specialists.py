@@ -164,10 +164,19 @@ class KnowledgeResponse(StrictModel):
     limitation: str | None = None
 
 
+class StudentSkillToolDetail(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    category: str | None = None
+    proficiency: str = "beginner"
+    endorsement_count: int = 0
+
+
 class StudentSkillsToolData(BaseModel):
     model_config = ConfigDict(extra="ignore")
     skills: list[str] = Field(default_factory=list)
     interests: list[str] = Field(default_factory=list)
+    skill_details: list[StudentSkillToolDetail] = Field(default_factory=list)
 
 
 class OpportunityToolData(BaseModel):

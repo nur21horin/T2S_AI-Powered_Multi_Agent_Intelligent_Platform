@@ -548,6 +548,10 @@ def _seed(db: Session, now: datetime) -> Counter[str]:
                     "bio": record["bio"],
                     "learning_goals": record["goals"],
                     "skills_discoverable": True,
+                    "education_public": True,
+                    "skills_public": True,
+                    "projects_public": True,
+                    "records_public": True,
                 }, counts, "student_profiles")
             elif role == UserRole.TEACHER:
                 _ensure_profile(db, TeacherProfile, user.id, {
