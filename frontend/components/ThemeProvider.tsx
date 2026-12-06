@@ -14,10 +14,12 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>("dark");
 
   useEffect(() => {
-    const currentTheme =
-      document.documentElement.dataset.theme === "light" ? "light" : "dark";
-    setTheme(currentTheme);
-    document.documentElement.classList.add("theme-ready");
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const initial: Theme =
+      saved === "light" ? "light" : saved === "dark" ? "dark" : "dark";
+    setTheme(initial);
+    document.documentElement.dataset.theme = initial;
+    document.documentElement.style.colorScheme = initial;
   }, []);
 
   function toggleTheme() {
@@ -74,7 +76,10 @@ function MoonIcon() {
   );
 }
 
-export function ThemeToggle({ floating = false }: { floating?: boolean }) {
+export function ThemeToggle({
+  className = "",
+  floating = false,
+}: { className?: string; floating?: boolean }) {
   const context = useContext(ThemeContext);
   if (!context)
     throw new Error("ThemeToggle must be used within ThemeProvider.");
@@ -88,7 +93,7 @@ export function ThemeToggle({ floating = false }: { floating?: boolean }) {
       aria-label={`Switch to ${isLight ? "dark" : "light"} mode`}
       title={`Switch to ${isLight ? "dark" : "light"} mode`}
       aria-pressed={isLight}
-      className={`theme-toggle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 text-amber-300 transition-colors hover:border-cyan-400/40 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 ${floating ? "theme-toggle-floating" : ""}`}
+      className={`theme-toggle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 text-amber-300 transition-colors hover:border-cyan-400/40 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 ${floating ? "theme-toggle-floating" : ""} ${className}`}
     >
       {isLight ? <SunIcon /> : <MoonIcon />}
     </button>

@@ -6,6 +6,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { login, loginWithDemoAccount, type DemoRole } from "@/lib/api";
+import { ThemeToggle } from "@/components/ThemeProvider";
+import FeatureScene from "@/components/FeatureScene";
 
 const roleDashboard: Record<DemoRole, string> = {
   student: "/dashboard/student",

@@ -18,11 +18,23 @@ const navigation = [
   { label: "Knowledge Hub", href: "/dashboard/knowledge", icon: "▤" },
   { label: "Research Hub", href: "/dashboard/research", icon: "⌕" },
   { label: "Career Hub", href: "/dashboard/career", icon: "◇" },
+  { label: "Alumni View", href: "/dashboard/alumni", icon: "♧" },
+  { label: "Teacher view", href: "/dashboard/teacher", icon: "▣" },
+  { label: "Student view", href: "/dashboard/student", icon: "◎" },
 ];
 
-export default function DashboardLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const pathname = usePathname();
+  const scene = pathname.includes("/profile") ? "profile"
+    : pathname.includes("/rooms") ? "rooms"
+    : pathname.includes("/tasks") ? "tasks"
+    : pathname.includes("/progress") ? "progress"
+    : pathname.includes("/knowledge") ? "knowledge"
+    : pathname.includes("/research") ? "research"
+    : pathname.includes("/career") ? "career"
+    : pathname.includes("/teacher") ? "teacher"
+    : pathname.includes("/student") ? "student"
+    : pathname.includes("/alumni") ? "alumni" : "overview";
   return (
     <Suspense
       fallback={<div className="min-h-screen bg-[#080b14]" aria-busy="true" />}
