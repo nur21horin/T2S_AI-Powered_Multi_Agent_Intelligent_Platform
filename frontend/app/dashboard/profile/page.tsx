@@ -1,8 +1,13 @@
-﻿
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, apiRequest, type NamedItem, type Profile, type User } from "@/lib/api";
+import {
+  ApiError,
+  apiRequest,
+  type NamedItem,
+  type Profile,
+  type User,
+} from "@/lib/api";
 import StudentProfessionalProfile from "@/components/StudentProfessionalProfile";
 
 export default function ProfilePage() {
@@ -29,55 +34,125 @@ export default function ProfilePage() {
         try {
           currentProfile = await apiRequest<Profile>("/profiles/me");
         } catch (reason) {
-          if (!(reason instanceof ApiError && reason.status === 404)) throw reason;
+          if (!(reason instanceof ApiError && reason.status === 404))
+            throw reason;
           currentProfile = await apiRequest<Profile>("/profiles/me", {
-            method: "PUT", body: JSON.stringify({}),
+            method: "PUT",
+            body: JSON.stringify({}),
           });
         }
         if (!active) return;
-        setUser(currentUser); setProfile(currentProfile);
+        setUser(currentUser);
+        setProfile(currentProfile);
         setDepartment(currentProfile.department ?? "");
         setSemester(currentProfile.semester ?? "");
         setBio(currentProfile.bio ?? currentProfile.introduction ?? "");
         setLeaderboardVisible(currentProfile.leaderboard_visible ?? false);
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : "Could not load your profile.");
+        if (active)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Could not load your profile.",
+          );
       }
     };
     void loadProfile();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   function addSkill() {
     const value = newSkill.trim();
 
-    if (value && !skills.some((item) => item.name.toLowerCase() === value.toLowerCase())) {
-      apiRequest<NamedItem[]>("/profiles/me/skills", { method: "PUT", body: JSON.stringify({ names: [value] }) })
-        .then((items) => { setSkills((previous) => [...previous, ...items.filter((item) => !previous.some((saved) => saved.id === item.id))]); setMessage("Skill saved. Existing skills are not returned by the backend."); setError(""); })
-        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not save skill."));
+    if (
+      value &&
+      !skills.some((item) => item.name.toLowerCase() === value.toLowerCase())
+    ) {
+      apiRequest<NamedItem[]>("/profiles/me/skills", {
+        method: "PUT",
+        body: JSON.stringify({ names: [value] }),
+      })
+        .then((items) => {
+          setSkills((previous) => [
+            ...previous,
+            ...items.filter(
+              (item) => !previous.some((saved) => saved.id === item.id),
+            ),
+          ]);
+          setMessage(
+            "Skill saved. Existing skills are not returned by the backend.",
+          );
+          setError("");
+        })
+        .catch((reason: unknown) =>
+          setError(
+            reason instanceof Error ? reason.message : "Could not save skill.",
+          ),
+        );
       setNewSkill("");
     }
   }
 
   async function removeSkill(skill: NamedItem) {
-    try { await apiRequest(`/profiles/me/skills/${skill.id}`, { method: "DELETE" }); setSkills((previous) => previous.filter((item) => item.id !== skill.id)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove skill."); }
+    try {
+      await apiRequest(`/profiles/me/skills/${skill.id}`, { method: "DELETE" });
+      setSkills((previous) => previous.filter((item) => item.id !== skill.id));
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not remove skill.",
+      );
+    }
   }
 
   function addInterest() {
     const value = newInterest.trim();
 
-    if (value && !interests.some((item) => item.name.toLowerCase() === value.toLowerCase())) {
-      apiRequest<NamedItem[]>("/profiles/me/interests", { method: "PUT", body: JSON.stringify({ names: [value] }) })
-        .then((items) => { setInterests((previous) => [...previous, ...items.filter((item) => !previous.some((saved) => saved.id === item.id))]); setMessage("Interest saved. Existing interests are not returned by the backend."); setError(""); })
-        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not save interest."));
+    if (
+      value &&
+      !interests.some((item) => item.name.toLowerCase() === value.toLowerCase())
+    ) {
+      apiRequest<NamedItem[]>("/profiles/me/interests", {
+        method: "PUT",
+        body: JSON.stringify({ names: [value] }),
+      })
+        .then((items) => {
+          setInterests((previous) => [
+            ...previous,
+            ...items.filter(
+              (item) => !previous.some((saved) => saved.id === item.id),
+            ),
+          ]);
+          setMessage(
+            "Interest saved. Existing interests are not returned by the backend.",
+          );
+          setError("");
+        })
+        .catch((reason: unknown) =>
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Could not save interest.",
+          ),
+        );
       setNewInterest("");
     }
   }
 
   async function removeInterest(interest: NamedItem) {
-    try { await apiRequest(`/profiles/me/interests/${interest.id}`, { method: "DELETE" }); setInterests((previous) => previous.filter((item) => item.id !== interest.id)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove interest."); }
+    try {
+      await apiRequest(`/profiles/me/interests/${interest.id}`, {
+        method: "DELETE",
+      });
+      setInterests((previous) =>
+        previous.filter((item) => item.id !== interest.id),
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not remove interest.",
+      );
+    }
   }
 
   const completedFields = [
@@ -93,17 +168,30 @@ export default function ProfilePage() {
       (skills.length > 0 ? 1 : 0) +
       (interests.length > 0 ? 1 : 0)) /
       8) *
-      100
+      100,
   );
 
   async function saveProfile() {
     if (!profile) return;
-    const payload = profile.profile_type === "student" ? { department, semester, bio, leaderboard_visible: leaderboardVisible }
-      : profile.profile_type === "teacher" ? { department, introduction: bio } : { bio };
+    const payload =
+      profile.profile_type === "student"
+        ? { department, semester, bio, leaderboard_visible: leaderboardVisible }
+        : profile.profile_type === "teacher"
+          ? { department, introduction: bio }
+          : { bio };
     try {
-      const updated = await apiRequest<Profile>("/profiles/me", { method: "PUT", body: JSON.stringify(payload) });
-      setProfile(updated); setMessage("Profile changes saved."); setError("");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save profile."); }
+      const updated = await apiRequest<Profile>("/profiles/me", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      setProfile(updated);
+      setMessage("Profile changes saved.");
+      setError("");
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not save profile.",
+      );
+    }
   }
 
   if (profile?.profile_type === "student" && user) {
@@ -112,26 +200,28 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-8">
-
       {/* Page Heading */}
       <section>
-        <p className="text-sm font-medium text-cyan-300">{profile?.profile_type?.toUpperCase() ?? "ACCOUNT"} PROFILE</p>
+        <p className="text-sm font-medium text-cyan-300">
+          {profile?.profile_type?.toUpperCase() ?? "ACCOUNT"} PROFILE
+        </p>
 
-        <h1 className="mt-2 text-3xl font-bold">
-          My Profile
-        </h1>
+        <h1 className="mt-2 text-3xl font-bold">My Profile</h1>
 
         <p className="mt-2 text-gray-400">
-          Manage your personal information, technical skills and
-          academic interests.
+          Manage your personal information, technical skills and academic
+          interests.
         </p>
       </section>
-      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-rose-300">
+          {error}
+        </p>
+      )}
 
       {/* Profile Overview */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-violet-500/20 text-3xl font-bold text-violet-300">
             {user?.full_name.trim().charAt(0).toUpperCase() || "T"}
           </div>
@@ -142,7 +232,8 @@ export default function ProfilePage() {
             </h2>
 
             <p className="mt-2 text-sm text-gray-400">
-              {department || "Department not set"} · University information is not available in this profile API
+              {department || "Department not set"} · University information is
+              not available in this profile API
             </p>
 
             <p className="mt-1 text-sm text-cyan-300">
@@ -151,9 +242,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="rounded-xl border border-violet-400/20 bg-violet-400/5 p-4">
-            <p className="text-xs text-gray-400">
-              PROFILE COMPLETION
-            </p>
+            <p className="text-xs text-gray-400">PROFILE COMPLETION</p>
 
             <p className="mt-2 text-2xl font-bold text-violet-300">
               {profileProgress}%
@@ -173,7 +262,10 @@ export default function ProfilePage() {
         <section className="rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.04] p-6">
           <h2 className="text-xl font-semibold">Student profile visibility</h2>
           <p className="mt-2 text-sm leading-6 text-gray-400">
-            Opting in makes your profile available in the alumni leaderboard, including academic ranking, skills, public projects, achievements, courses, and learning activities. You can change this setting at any time.
+            Opting in makes your profile available in the alumni leaderboard,
+            including academic ranking, skills, public projects, achievements,
+            courses, and learning activities. You can change this setting at any
+            time.
           </p>
           <label className="mt-4 flex items-center gap-3 text-sm text-gray-200">
             <input
@@ -189,9 +281,7 @@ export default function ProfilePage() {
       {/* Personal Information */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
         <div className="mb-6">
-          <h2 className="text-xl font-semibold">
-            Personal Information
-          </h2>
+          <h2 className="text-xl font-semibold">Personal Information</h2>
 
           <p className="mt-1 text-sm text-gray-400">
             Update your basic student information.
@@ -199,7 +289,6 @@ export default function ProfilePage() {
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-
           <div>
             <label className="mb-2 block text-sm text-gray-300">
               Full Name
@@ -260,13 +349,10 @@ export default function ProfilePage() {
               className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
             />
           </div>
-
         </div>
 
         <div className="mt-5">
-          <label className="mb-2 block text-sm text-gray-300">
-            About Me
-          </label>
+          <label className="mb-2 block text-sm text-gray-300">About Me</label>
 
           <textarea
             value={bio}
@@ -280,9 +366,7 @@ export default function ProfilePage() {
 
       {/* Technical Skills */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
-        <h2 className="text-xl font-semibold">
-          Technical Skills
-        </h2>
+        <h2 className="text-xl font-semibold">Technical Skills</h2>
 
         <p className="mt-1 text-sm text-gray-400">
           Add the technologies and programming languages you know.
@@ -312,7 +396,7 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-5 flex flex-wrap gap-3">
-            {skills.map((skill) => (
+          {skills.map((skill) => (
             <span
               key={skill.id}
               className="flex items-center gap-2 rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-sm text-cyan-300"
@@ -334,9 +418,7 @@ export default function ProfilePage() {
 
       {/* Research Interests */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
-        <h2 className="text-xl font-semibold">
-          Research & Career Interests
-        </h2>
+        <h2 className="text-xl font-semibold">Research & Career Interests</h2>
 
         <p className="mt-1 text-sm text-gray-400">
           Add topics that interest you academically or professionally.
@@ -366,7 +448,7 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-5 flex flex-wrap gap-3">
-            {interests.map((interest) => (
+          {interests.map((interest) => (
             <span
               key={interest.id}
               className="flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-sm text-violet-300"
@@ -402,9 +484,13 @@ export default function ProfilePage() {
             {message}
           </p>
         )}
-        {!skills.length && <p className="text-xs text-gray-500">Saved skills and interests cannot be loaded when this page opens because the API has no list retrieval endpoint.</p>}
+        {!skills.length && (
+          <p className="text-xs text-gray-500">
+            Saved skills and interests cannot be loaded when this page opens
+            because the API has no list retrieval endpoint.
+          </p>
+        )}
       </section>
-
     </div>
   );
 }

@@ -119,7 +119,13 @@ class ProfileSkillAgent(PlatformAgent):
             except ToolError as exc:
                 if exc.details.get("code") != "not_found":
                     raise
-            skills_data, _ = self._call_tool("get_student_skills")
+            try:
+                skills_data, _ = self._call_tool("get_student_skills")
+            except ToolError as exc:
+                if exc.details.get("code") == "not_found":
+                    skills_data = None
+                else:
+                    raise
             saved_skills = {
                 "skills": skills_data.get("skills", []),
                 "interests": skills_data.get("interests", []),

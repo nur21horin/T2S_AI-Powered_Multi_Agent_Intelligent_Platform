@@ -32,12 +32,16 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), sans-serif;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
 }
 
 html.theme-ready body,
 html.theme-ready body * {
-  transition-property: background-color, border-color, color, fill, stroke, box-shadow, transform, opacity, filter, backdrop-filter;
+  transition-property:
+    background-color, border-color, color, fill, stroke, box-shadow, transform,
+    opacity, filter, backdrop-filter;
   transition-duration: 180ms;
   transition-timing-function: ease;
 }

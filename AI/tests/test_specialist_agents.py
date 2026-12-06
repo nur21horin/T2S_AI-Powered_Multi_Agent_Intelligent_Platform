@@ -143,20 +143,21 @@ def test_team_matching_returns_only_opted_in_tool_candidates():
     assert all("user_id" not in args for _, args in tools.calls)
 
 
-def test_knowledge_agent_reports_unimplemented_resource_retrieval_without_guessing():
+def test_knowledge_agent_falls_back_to_general_answer_without_fabricating_sources():
     tools = FakePlatformTools({
         "semantic_search_resources": result([], "Semantic search is unavailable."),
         "retrieve_knowledge_resources": result([], "Resource persistence is not implemented."),
     })
-    provider = MockLLMProvider(mock_response="should never be used")
+    provider = MockLLMProvider(mock_response="I cannot verify T2S policy without a published source.")
     response = KnowledgeAgent(tools, llm_provider=provider).answer(
         KnowledgeRequest(question="What is the T2S platform policy?")
     )
     assert response.answered is False
     assert response.sources == []
-    assert "no knowledge resources" in response.answer.lower()
+    assert "cannot verify" in response.answer.lower()
     assert "not implemented" in response.limitation.lower()
-    assert provider.get_call_count() == 0
+    assert "Never invent T2S policies" in provider.get_last_messages()[-1].content
+    assert provider.get_call_count() == 1
 
 
 def test_specialist_input_schemas_reject_extra_fields_and_oversized_queries():

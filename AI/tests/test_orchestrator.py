@@ -4,7 +4,7 @@ import json
 import pytest
 
 from AI.agents.orchestrator import Orchestrator
-from AI.exceptions import LLMProviderError
+from AI.exceptions import LLMProviderError, ToolError
 from AI.llm import MockLLMProvider
 from AI.schemas.orchestrator import ConversationTurn, OrchestratorRequest
 
@@ -43,6 +43,8 @@ class AgentStub:
 
     def _call(self, method, value):
         self.calls.append((method, value))
+        if isinstance(self.fail, Exception):
+            raise self.fail
         if self.fail:
             raise RuntimeError("private failure detail")
         return {"value": self.value}
@@ -67,6 +69,11 @@ def test_orchestrator_routes_single_agent_and_returns_aggregated_response(monkey
         {"agents": ["KnowledgeAgent"], "knowledge_question": "How do I find resources?"},
         agents,
         "Platform resources are currently unavailable.",
+    )
+    monkeypatch.setattr(
+        orchestrator,
+        "invoke",
+        lambda **_kwargs: json.dumps({"response": "Platform resources are currently unavailable."}),
     )
     response = orchestrator.run(OrchestratorRequest(query="Find platform resources"))
     assert response.success is True
@@ -101,13 +108,46 @@ def test_orchestrator_routes_multiple_agents_and_passes_conversation_context(mon
     assert "career recommendations" in response.response
 
 
-def test_unrelated_query_returns_helpful_no_route_response(monkeypatch):
+def test_unmatched_general_question_goes_directly_to_groq(monkeypatch):
     agents = {name: AgentStub() for name in Orchestrator.AGENT_NAMES}
     orchestrator = build_orchestrator(monkeypatch, {"agents": []}, agents)
-    response = orchestrator.run(OrchestratorRequest(query="What is the weather tomorrow?"))
-    assert response.success is False
+    calls = []
+
+    def invoke(**kwargs):
+        calls.append(kwargs)
+        return "Quantum entanglement links the outcomes of measurements on separate particles."
+
+    monkeypatch.setattr(orchestrator, "invoke", invoke)
+    response = orchestrator.run(OrchestratorRequest(query="What is quantum entanglement?"))
+    assert response.success is True
     assert response.routed_agents == []
-    assert "couldn't match" in response.response
+    assert "measurements" in response.response
+    assert len(calls) == 1
+    assert "Never invent user skills" in calls[0]["system_prompt"]
+    assert all(not agent.calls for agent in agents.values())
+
+
+def test_platform_tool_failure_falls_back_to_general_guidance(monkeypatch):
+    agents = {name: AgentStub() for name in Orchestrator.AGENT_NAMES}
+    agents["CareerAgent"] = AgentStub(fail=ToolError(
+        "Career records are unavailable.", tool_name="get_student_skills"
+    ))
+    orchestrator = build_orchestrator(monkeypatch, {"agents": []}, agents)
+    calls = []
+
+    def invoke(**kwargs):
+        calls.append(kwargs)
+        return "I can offer general guidance, but I cannot verify your saved profile data right now."
+
+    monkeypatch.setattr(orchestrator, "invoke", invoke)
+    response = orchestrator.run(OrchestratorRequest(query="Help me plan my career"))
+
+    assert response.success is True
+    assert response.routed_agents == ["CareerAgent"]
+    assert response.outcomes[0].success is False
+    assert "cannot verify your saved profile data" in response.response
+    assert len(calls) == 1
+    assert "platform data lookup was unavailable" in calls[0]["system_prompt"]
 
 
 @pytest.mark.parametrize(("query", "agent_name"), [
@@ -317,10 +357,10 @@ def test_multi_intent_fallback_routes_to_each_relevant_specialist(monkeypatch):
     assert all(item.success for item in response.outcomes)
 
 
-def test_rate_limit_during_routing_returns_safe_message_without_fallback_calls(monkeypatch):
+def test_rate_limit_during_direct_general_response_returns_safe_message(monkeypatch):
     agents = {name: AgentStub() for name in Orchestrator.AGENT_NAMES}
     orchestrator = Orchestrator(agents=agents, llm_provider=MockLLMProvider(mock_response="{}"))
-    monkeypatch.setattr(orchestrator, "_structured_invoke", lambda *_args: (_ for _ in ()).throw(
+    monkeypatch.setattr(orchestrator, "invoke", lambda **_kwargs: (_ for _ in ()).throw(
         LLMProviderError("The AI service is temporarily rate-limited. Please try again shortly.",
                          provider="GroqProvider", details={"rate_limited": True})
     ))

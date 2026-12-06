@@ -400,7 +400,13 @@ class TaskAgent(PlatformAgent):
             if exc.details.get("code") != "not_found":
                 raise
 
-        skills_data, _ = self._call_tool("get_student_skills")
+        try:
+            skills_data, _ = self._call_tool("get_student_skills")
+        except ToolError as exc:
+            if exc.details.get("code") == "not_found":
+                skills_data = None
+            else:
+                raise
         tasks_data, _ = self._call_tool(
             "get_assigned_tasks", {"page": 1, "limit": 100}
         )

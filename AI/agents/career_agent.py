@@ -22,7 +22,14 @@ class CareerAgent(PlatformAgent):
     def _process(self, request: BaseRequest) -> CareerResponse:
         if not isinstance(request, CareerRequest):
             raise AgentValidationError("CareerAgent requires a CareerRequest.", field="request")
-        skills_data, skills_note = self._call_tool("get_student_skills")
+        try:
+            skills_data, skills_note = self._call_tool("get_student_skills")
+        except ToolError as exc:
+            if exc.details.get("code") == "not_found":
+                skills_data = {"skills": [], "interests": [], "skill_details": []}
+                skills_note = "No saved skills or interests are available for this account."
+            else:
+                raise
         profile = None
         profile_note = None
         try:

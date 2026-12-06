@@ -18,7 +18,7 @@ from AI.agents.research_agent import ResearchAgent
 from AI.agents.student_agent import StudentAgent
 from AI.agents.task_agent import TaskAgent
 from AI.agents.team_matcing_agent import TeamMatchingAgent
-from AI.exceptions import AgentError, LLMProviderError
+from AI.exceptions import AgentError, LLMProviderError, ToolError
 from AI.schemas.base import BaseRequest
 from AI.schemas.orchestrator import (
     AgentOutcome, ConversationTurn, OrchestratorRequest, OrchestratorResponse,
@@ -84,6 +84,14 @@ class Orchestrator(BaseAgent):
 
     agent_name = "Orchestrator"
     agent_description = "Routes user requests to T2S specialist agents and combines their results."
+    _GENERAL_RESPONSE_PROMPT = (
+        "You are a helpful general assistant in the T2S platform. Answer the user's question directly using "
+        "reliable general knowledge and the supplied conversation. Do not claim to have queried or seen T2S "
+        "database records unless they are explicitly included in the conversation or current request. Never "
+        "invent user skills, profile facts, projects, opportunities, assignments, schedules, or citations. "
+        "When a question requires private T2S data that is not available, say you cannot verify that data, then "
+        "offer general guidance that is still useful."
+    )
     system_prompt = (
         "You are the T2S multi-agent orchestrator. Route only to the available specialists. "
         "Use multiple agents when a query has distinct needs. Do not answer the user directly. "
@@ -117,7 +125,7 @@ class Orchestrator(BaseAgent):
         ),
         AgentName.KNOWLEDGE: re.compile(
             r"\b(platform documentation|api documentation|tutorials?|documentation|docs|"
-            r"useful guides?|learning materials?)\b", re.IGNORECASE,
+            r"platform resources?|useful guides?|learning materials?)\b", re.IGNORECASE,
         ),
         AgentName.STUDENT: re.compile(
             r"\b(explain|teach me|practice questions?|quiz me|generate (?:practice )?questions?|"
@@ -164,6 +172,13 @@ class Orchestrator(BaseAgent):
     )
     _ACKNOWLEDGEMENT_PATTERN = re.compile(
         r"^(?:thanks|thank you|thx|ok|okay|got it|understood|great|cool|You're welcome)[!. ,]*$",
+        re.IGNORECASE,
+    )
+    _GENERAL_KNOWLEDGE_PATTERN = re.compile(
+        r"\b(what is|who is|where is|when is|how does|how to|define|definition of|"
+        r"meaning of|capital of|tell me about|explain the concept|fun fact|joke|"
+        r"recipe|weather|news|invented by|discovered by|population of|"
+        r"\d+\s*[\+\-\*/%]\s*\d+|convert|translate|who won|who wrote)\b",
         re.IGNORECASE,
     )
 
@@ -277,7 +292,9 @@ class Orchestrator(BaseAgent):
             ),
         }, ensure_ascii=False)
         fast_route = len(inferred) == 1 and not re.search(r"\b(and|also|plus)\b", request.query, re.I)
-        if fast_route:
+        if not inferred:
+            plan = RoutingPlan()
+        elif fast_route:
             plan = RoutingPlan(agents=inferred)
         else:
             try:
@@ -311,7 +328,7 @@ class Orchestrator(BaseAgent):
             names = [AgentName.TEAM.value]
         if not names:
             try:
-                reply = self.invoke(user_input=request.query)
+                reply = self._direct_general_response(request)
                 if reply and reply.strip():
                     return OrchestratorResponse(
                         success=True,
@@ -330,7 +347,7 @@ class Orchestrator(BaseAgent):
                 logger.exception("Direct LLM fallback failed (request_id=%s)", request_id)
             return OrchestratorResponse(
                 success=False,
-                response="I couldn't match that request to an available T2S specialist. Try asking about profiles and skills, learning tasks, careers, research, team matching, or platform knowledge.",
+                response="I couldn't complete that response just now. Please try again.",
                 request_id=request_id,
             )
 
@@ -340,12 +357,14 @@ class Orchestrator(BaseAgent):
                 plan.student_operation = inferred_operation
 
         outcomes: list[AgentOutcome] = []
+        platform_data_unavailable = False
         for name in names:
             try:
                 result = self._dispatch(name, request, plan, context)
                 outcomes.append(AgentOutcome(agent=name, success=True, result=self._json_value(result)))
             except Exception as exc:
                 is_rate_limited = isinstance(exc, LLMProviderError) and exc.details.get("rate_limited")
+                platform_data_unavailable = platform_data_unavailable or self._caused_by_tool_error(exc)
                 outcomes.append(AgentOutcome(
                     agent=name,
                     success=False,
@@ -368,6 +387,29 @@ class Orchestrator(BaseAgent):
                     )
 
         successful = [item for item in outcomes if item.success]
+        if not successful and platform_data_unavailable:
+            try:
+                reply = self._direct_general_response(request, platform_data_unavailable=True)
+                if reply and reply.strip():
+                    return OrchestratorResponse(
+                        success=True,
+                        response=reply.strip(),
+                        routed_agents=names,
+                        outcomes=outcomes,
+                        request_id=request_id,
+                    )
+            except LLMProviderError as exc:
+                if exc.details.get("rate_limited"):
+                    return OrchestratorResponse(
+                        success=False,
+                        response=exc.message,
+                        routed_agents=names,
+                        outcomes=outcomes,
+                        request_id=request_id,
+                        retry_after_seconds=exc.details.get("retry_after_seconds"),
+                    )
+            except Exception:
+                logger.exception("General fallback after platform data failure failed (request_id=%s)", request_id)
         if self._RESEARCH_TEAM_PATTERN.search(request.query) and successful:
             result = successful[0].result
             teams = result.get("research_teams", []) if isinstance(result, dict) else []
@@ -411,6 +453,13 @@ class Orchestrator(BaseAgent):
         if cls._ACKNOWLEDGEMENT_PATTERN.fullmatch(text):
             return "You're welcome. Let me know if you'd like to continue."
         return None
+
+    @classmethod
+    def _is_general_knowledge_query(cls, query: str) -> bool:
+        """Return True when the query is a general-knowledge question with no
+        specialist-platform intent, so it should be answered directly by Groq
+        instead of being routed to a platform-backed specialist agent."""
+        return bool(cls._GENERAL_KNOWLEDGE_PATTERN.search(query))
 
     @classmethod
     def _prior_user_intents(cls, conversation: list[ConversationTurn]) -> list[AgentName]:
@@ -465,6 +514,40 @@ class Orchestrator(BaseAgent):
                 "The orchestrator model returned invalid structured output.",
                 agent_name=self.agent_name,
             ) from exc
+
+    def _direct_general_response(
+        self, request: OrchestratorRequest, *, platform_data_unavailable: bool = False
+    ) -> str:
+        history = [
+            HumanMessage(content=turn.content)
+            if turn.role == "user"
+            else AIMessage(content=turn.content)
+            for turn in request.conversation[-8:]
+        ]
+        prompt = request.query
+        if request.context:
+            prompt = json.dumps({
+                "question": request.query,
+                "available_application_context": request.context,
+            }, ensure_ascii=False, default=str)
+        system_prompt = self._GENERAL_RESPONSE_PROMPT
+        if platform_data_unavailable:
+            system_prompt += (
+                " A relevant platform data lookup was unavailable for this request. Do not imply it succeeded; "
+                "separate any general guidance from verifiable platform data."
+            )
+        return self.invoke(user_input=prompt, system_prompt=system_prompt, history=history)
+
+    @staticmethod
+    def _caused_by_tool_error(exc: Exception) -> bool:
+        current: BaseException | None = exc
+        visited: set[int] = set()
+        while current is not None and id(current) not in visited:
+            if isinstance(current, ToolError):
+                return True
+            visited.add(id(current))
+            current = current.__cause__ or current.__context__
+        return False
 
     def _dispatch(self, name: str, request: OrchestratorRequest, plan: RoutingPlan, context: str):
         contextual_query = f"Conversation context:\n{context}\n\nCurrent request:\n{request.query}" if context else request.query

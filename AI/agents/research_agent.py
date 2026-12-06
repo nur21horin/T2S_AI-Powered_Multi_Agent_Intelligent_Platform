@@ -2,7 +2,7 @@
 import json
 
 from AI.agents.platform_agent import PlatformAgent
-from AI.exceptions import ValidationError as AgentValidationError
+from AI.exceptions import ToolError, ValidationError as AgentValidationError
 from AI.prompts.specialists import RESEARCH_SYSTEM_PROMPT
 from AI.schemas.base import BaseRequest
 from AI.schemas.specialists import (
@@ -22,7 +22,14 @@ class ResearchAgent(PlatformAgent):
     def _process(self, request: BaseRequest) -> ResearchResponse:
         if not isinstance(request, ResearchRequest):
             raise AgentValidationError("ResearchAgent requires a ResearchRequest.", field="request")
-        skills_data, skills_note = self._call_tool("get_student_skills")
+        try:
+            skills_data, skills_note = self._call_tool("get_student_skills")
+        except ToolError as exc:
+            if exc.details.get("code") == "not_found":
+                skills_data = {"skills": [], "interests": [], "skill_details": []}
+                skills_note = "No saved skills or interests are available for this account."
+            else:
+                raise
         opportunity_data, opportunities_note = self._call_tool(
             "get_research_projects", {"page": 1, "limit": 100}
         )

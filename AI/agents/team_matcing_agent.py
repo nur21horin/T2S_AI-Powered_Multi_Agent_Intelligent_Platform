@@ -2,7 +2,7 @@
 import json
 
 from AI.agents.platform_agent import PlatformAgent
-from AI.exceptions import ValidationError as AgentValidationError
+from AI.exceptions import ToolError, ValidationError as AgentValidationError
 from AI.prompts.specialists import TEAM_MATCHING_SYSTEM_PROMPT
 from AI.schemas.base import BaseRequest
 from AI.schemas.specialists import (
@@ -57,7 +57,14 @@ class TeamMatchingAgent(PlatformAgent):
                 ],
                 data_limitations=[team_note] if team_note else [],
             )
-        own_data, own_note = self._call_tool("get_student_skills")
+        try:
+            own_data, own_note = self._call_tool("get_student_skills")
+        except ToolError as exc:
+            if exc.details.get("code") == "not_found":
+                own_data = {"skills": [], "interests": [], "skill_details": []}
+                own_note = "No saved skills or interests are available for this account."
+            else:
+                raise
         own = StudentSkillsToolData.model_validate(own_data)
         required = request.required_skills[:]
         project: ProjectToolData | None = None
