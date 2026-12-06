@@ -21,7 +21,11 @@ class Settings(BaseSettings):
     trusted_hosts: Annotated[list[str], NoDecode] = ["localhost", "127.0.0.1"]
 
     # Database. SecretStr keeps the password out of repr()/logs.
+    # DATABASE_URL (pooled) is used by the application runtime. DATABASE_URL_UNPOOLED
+    # (direct) is reserved for schema migrations / admin tooling only and must NOT be
+    # passed to the application engine at runtime.
     database_url: SecretStr | None = None
+    database_url_unpooled: SecretStr | None = None
     test_database_url: SecretStr | None = None  # used by the test-suite only
     redis_url: SecretStr | None = None
     admin_bootstrap_enabled: bool = False
