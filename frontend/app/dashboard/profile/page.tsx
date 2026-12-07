@@ -202,8 +202,13 @@ export default function ProfilePage() {
     <div className="space-y-8">
       {/* Page Heading */}
       <section>
+<<<<<<< HEAD
         <p className="text-sm font-medium text-cyan-300">
           {profile?.profile_type?.toUpperCase() ?? "ACCOUNT"} PROFILE
+=======
+        <p className="text-sm font-medium text-teal-300">
+          STUDENT ACCOUNT
+>>>>>>> origin/main
         </p>
 
         <h1 className="mt-2 text-3xl font-bold">My Profile</h1>
@@ -222,8 +227,14 @@ export default function ProfilePage() {
       {/* Profile Overview */}
       <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+<<<<<<< HEAD
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-violet-500/20 text-3xl font-bold text-violet-300">
             {user?.full_name.trim().charAt(0).toUpperCase() || "T"}
+=======
+
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-3xl font-bold text-emerald-300">
+            {name.trim().charAt(0).toUpperCase() || "S"}
+>>>>>>> origin/main
           </div>
 
           <div className="min-w-0 flex-1">
@@ -236,6 +247,7 @@ export default function ProfilePage() {
               not available in this profile API
             </p>
 
+<<<<<<< HEAD
             <p className="mt-1 text-sm text-cyan-300">
               {semester || user?.role}
             </p>
@@ -243,8 +255,19 @@ export default function ProfilePage() {
 
           <div className="rounded-xl border border-violet-400/20 bg-violet-400/5 p-4">
             <p className="text-xs text-gray-400">PROFILE COMPLETION</p>
+=======
+            <p className="mt-1 text-sm text-teal-300">
+              {semester}
+            </p>
+          </div>
 
-            <p className="mt-2 text-2xl font-bold text-violet-300">
+          <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
+            <p className="text-xs text-gray-400">
+              PROFILE COMPLETION
+            </p>
+>>>>>>> origin/main
+
+            <p className="mt-2 text-2xl font-bold text-emerald-300">
               {profileProgress}%
             </p>
           </div>
@@ -252,7 +275,7 @@ export default function ProfilePage() {
 
         <div className="mt-6 h-2 overflow-hidden rounded-full bg-white/10">
           <div
-            className="h-full rounded-full bg-violet-400 transition-all"
+            className="h-full rounded-full bg-emerald-400 transition-all"
             style={{ width: `${profileProgress}%` }}
           />
         </div>
@@ -295,9 +318,16 @@ export default function ProfilePage() {
             </label>
 
             <input
+<<<<<<< HEAD
               value={user?.full_name ?? ""}
               readOnly
               className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-gray-400 outline-none"
+=======
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
+              placeholder="Enter your name"
+>>>>>>> origin/main
             />
           </div>
 
@@ -308,9 +338,16 @@ export default function ProfilePage() {
 
             <input
               type="email"
+<<<<<<< HEAD
               value={user?.email ?? ""}
               readOnly
               className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-gray-400 outline-none"
+=======
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
+              placeholder="Enter your email"
+>>>>>>> origin/main
             />
           </div>
 
@@ -320,9 +357,15 @@ export default function ProfilePage() {
             </label>
 
             <input
+<<<<<<< HEAD
               value="Not provided by this backend"
               readOnly
               className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-gray-500 outline-none"
+=======
+              value={university}
+              onChange={(event) => setUniversity(event.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
+>>>>>>> origin/main
             />
           </div>
 
@@ -334,7 +377,7 @@ export default function ProfilePage() {
             <input
               value={department}
               onChange={(event) => setDepartment(event.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+              className="w-full rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
             />
           </div>
 
@@ -346,7 +389,7 @@ export default function ProfilePage() {
             <input
               value={semester}
               onChange={(event) => setSemester(event.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+              className="w-full rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
             />
           </div>
         </div>
@@ -358,7 +401,7 @@ export default function ProfilePage() {
             value={bio}
             onChange={(event) => setBio(event.target.value)}
             rows={4}
-            className="w-full resize-y rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+            className="w-full resize-y rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
             placeholder="Write something about yourself..."
           />
         </div>
@@ -383,13 +426,13 @@ export default function ProfilePage() {
               }
             }}
             placeholder="Example: Python"
-            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
           />
 
           <button
             type="button"
             onClick={addSkill}
-            className="rounded-xl bg-violet-500 px-5 py-3 text-sm font-medium text-white hover:bg-violet-600"
+            className="rounded-xl bg-emerald-500 px-5 py-3 text-sm font-medium text-white hover:bg-emerald-600"
           >
             + Add Skill
           </button>
@@ -398,8 +441,13 @@ export default function ProfilePage() {
         <div className="mt-5 flex flex-wrap gap-3">
           {skills.map((skill) => (
             <span
+<<<<<<< HEAD
               key={skill.id}
               className="flex items-center gap-2 rounded-xl border border-cyan-400/20 bg-cyan-400/10 px-4 py-2 text-sm text-cyan-300"
+=======
+              key={skill}
+              className="flex items-center gap-2 rounded-xl border border-teal-400/20 bg-teal-400/10 px-4 py-2 text-sm text-teal-300"
+>>>>>>> origin/main
             >
               {skill.name}
 
@@ -435,13 +483,13 @@ export default function ProfilePage() {
               }
             }}
             placeholder="Example: Data Science"
-            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0c1120] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#073b36] px-4 py-3 text-sm text-white outline-none focus:border-teal-400"
           />
 
           <button
             type="button"
             onClick={addInterest}
-            className="rounded-xl bg-violet-500 px-5 py-3 text-sm font-medium text-white hover:bg-violet-600"
+            className="rounded-xl bg-emerald-500 px-5 py-3 text-sm font-medium text-white hover:bg-emerald-600"
           >
             + Add Interest
           </button>
@@ -450,8 +498,13 @@ export default function ProfilePage() {
         <div className="mt-5 flex flex-wrap gap-3">
           {interests.map((interest) => (
             <span
+<<<<<<< HEAD
               key={interest.id}
               className="flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-sm text-violet-300"
+=======
+              key={interest}
+              className="flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-2 text-sm text-emerald-300"
+>>>>>>> origin/main
             >
               {interest.name}
 
@@ -473,14 +526,18 @@ export default function ProfilePage() {
         <button
           type="button"
           onClick={saveProfile}
+<<<<<<< HEAD
           disabled={!profile}
           className="rounded-xl bg-cyan-500 px-8 py-3 font-semibold text-white transition hover:bg-cyan-600 disabled:opacity-50"
+=======
+          className="rounded-xl bg-teal-500 px-8 py-3 font-semibold text-white transition hover:bg-teal-600"
+>>>>>>> origin/main
         >
           Save Changes
         </button>
 
         {message && (
-          <p className="text-sm text-cyan-300" role="status">
+          <p className="text-sm text-teal-300" role="status">
             {message}
           </p>
         )}
