@@ -50,7 +50,7 @@ def test_local_registration_duplicate_validation_login_and_me(local_auth_client)
     registered = client.post("/api/v1/auth/register", json=payload)
     assert registered.status_code == 201, registered.text
     assert registered.json()["email"] == email
-    assert registered.json()["is_verified"] is False
+    assert registered.json()["is_verified"] is True
 
     duplicate = client.post("/api/v1/auth/register", json=payload)
     assert duplicate.status_code == 409, duplicate.text
@@ -60,18 +60,16 @@ def test_local_registration_duplicate_validation_login_and_me(local_auth_client)
     )
     assert invalid.status_code == 422, invalid.text
 
-    sender = client.app.state.email_sender
-    verification_token = sender.verification_tokens[email]
     with Session(engine) as db:
         user = db.scalar(select(User).where(User.email == email))
         assert user is not None
         assert user.password_hash != password
+        assert user.is_verified is True
         token_rows = list(db.scalars(select(AuthToken).where(AuthToken.user_id == user.id)))
-        assert len(token_rows) == 1
-        assert token_rows[0].token_hash != verification_token
+        # No email verification token is created anymore
+        assert len(token_rows) == 0
 
-    verified = client.post("/api/v1/auth/email/verify", json={"token": verification_token})
-    assert verified.status_code == 200, verified.text
+    # User can log in immediately without email verification
     login = client.post(
         "/api/v1/auth/login",
         json={"email": email, "password": password},
@@ -94,10 +92,7 @@ def test_expired_access_token_refresh_and_invalid_refresh_session(local_auth_cli
         "/api/v1/auth/register",
         json={"email": email, "full_name": "Refresh Test", "password": password},
     ).status_code == 201
-    verification_token = client.app.state.email_sender.verification_tokens[email]
-    assert client.post(
-        "/api/v1/auth/email/verify", json={"token": verification_token}
-    ).status_code == 200
+    # No email verification needed anymore
     login = client.post(
         "/api/v1/auth/login",
         json={"email": email, "password": password},

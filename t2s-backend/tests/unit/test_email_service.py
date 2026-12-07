@@ -18,6 +18,7 @@ def test_smtp_email_service_is_configured_when_all_fields_set():
         smtp_use_ssl=False,
         jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
         rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+        redis_url=SecretStr("redis://localhost:6379/0"),
     )
     sender = SMTPEmailService(settings)
     assert sender.is_configured is True
@@ -26,7 +27,7 @@ def test_smtp_email_service_is_configured_when_all_fields_set():
 def test_smtp_email_service_not_configured_without_smtp_host():
     settings = Settings(
         _env_file=None,
-        app_env="production",
+        app_env="development",
         smtp_host="",
         email_from="noreply@example.com",
         frontend_base_url="https://example.com",
@@ -40,7 +41,7 @@ def test_smtp_email_service_not_configured_without_smtp_host():
 def test_smtp_email_service_not_configured_without_email_from():
     settings = Settings(
         _env_file=None,
-        app_env="production",
+        app_env="development",
         smtp_host="smtp.example.com",
         email_from="",
         frontend_base_url="https://example.com",
@@ -54,7 +55,7 @@ def test_smtp_email_service_not_configured_without_email_from():
 def test_smtp_email_service_not_configured_without_frontend_base_url():
     settings = Settings(
         _env_file=None,
-        app_env="production",
+        app_env="development",
         smtp_host="smtp.example.com",
         email_from="noreply@example.com",
         frontend_base_url="",
@@ -72,6 +73,9 @@ def test_development_email_service_not_configured_in_production():
         frontend_base_url="https://example.com",
         jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
         rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+        redis_url=SecretStr("redis://localhost:6379/0"),
+        smtp_host="smtp.example.com",
+        email_from="noreply@example.com",
     )
     sender = DevelopmentEmailService(settings)
     assert sender.is_configured is False

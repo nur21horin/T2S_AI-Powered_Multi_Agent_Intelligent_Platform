@@ -23,6 +23,10 @@ def test_is_production_flag():
         app_env="production",
         jwt_secret_key=SecretStr("production-test-secret-key-over-32-bytes-long"),
         rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+        redis_url=SecretStr("redis://localhost:6379/0"),
+        smtp_host="smtp.example.com",
+        email_from="noreply@example.com",
+        frontend_base_url="https://example.com",
     ).is_production
     assert not Settings(_env_file=None, app_env="development").is_production
 
@@ -54,6 +58,10 @@ def test_valid_rate_limit_key_secret_is_masked():
         app_env="production",
         jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
         rate_limit_key_secret=SecretStr(secret),
+        redis_url=SecretStr("redis://localhost:6379/0"),
+        smtp_host="smtp.example.com",
+        email_from="noreply@example.com",
+        frontend_base_url="https://example.com",
     )
 
     assert settings.rate_limit_key_secret.get_secret_value() == secret
@@ -82,6 +90,7 @@ def test_production_requires_smtp_host():
             app_env="production",
             jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
             rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            redis_url=SecretStr("redis://localhost:6379/0"),
             smtp_host="",
             email_from="noreply@example.com",
             frontend_base_url="https://example.com",
@@ -95,6 +104,7 @@ def test_production_requires_email_from():
             app_env="production",
             jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
             rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            redis_url=SecretStr("redis://localhost:6379/0"),
             smtp_host="smtp.example.com",
             email_from="",
             frontend_base_url="https://example.com",
@@ -108,9 +118,23 @@ def test_production_requires_frontend_base_url():
             app_env="production",
             jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
             rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            redis_url=SecretStr("redis://localhost:6379/0"),
             smtp_host="smtp.example.com",
             email_from="noreply@example.com",
             frontend_base_url="",
+        )
+
+
+def test_production_requires_redis_url():
+    with pytest.raises(ValueError, match="REDIS_URL must be configured in production"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
+            rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            smtp_host="smtp.example.com",
+            email_from="noreply@example.com",
+            frontend_base_url="https://example.com",
         )
 
 
@@ -120,6 +144,7 @@ def test_production_with_all_email_config_passes():
         app_env="production",
         jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
         rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+        redis_url=SecretStr("redis://localhost:6379/0"),
         smtp_host="smtp.example.com",
         smtp_port=587,
         smtp_user="user",

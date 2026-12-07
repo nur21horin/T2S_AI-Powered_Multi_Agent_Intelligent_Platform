@@ -48,6 +48,10 @@ def test_docs_disabled_in_production():
         trusted_hosts=["testserver"],
         jwt_secret_key=SecretStr("production-test-secret-key-over-32-bytes-long"),
         rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+        redis_url=SecretStr("redis://localhost:6379/0"),
+        smtp_host="smtp.example.com",
+        email_from="noreply@example.com",
+        frontend_base_url="https://example.com",
     )
     c = TestClient(create_app(s), raise_server_exceptions=False)
     assert c.get("/docs").status_code == 404

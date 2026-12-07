@@ -131,6 +131,8 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes in production.")
         if self.is_production and self.rate_limit_key_secret is None:
             raise ValueError("RATE_LIMIT_KEY_SECRET must be configured in production.")
+        if self.is_production and self.redis_url is None:
+            raise ValueError("REDIS_URL must be configured in production.")
         if self.is_production:
             if not self.smtp_host:
                 raise ValueError("SMTP_HOST must be configured in production.")
