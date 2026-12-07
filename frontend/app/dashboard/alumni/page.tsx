@@ -344,13 +344,7 @@ export default function AlumniDashboard() {
   return (
     <div className="space-y-8">
       <section>
-<<<<<<< HEAD
         <p className="text-sm font-medium text-cyan-300">ALUMNI WORKSPACE</p>
-=======
-        <p className="text-sm font-medium text-teal-300">
-          ALUMNI WORKSPACE
-        </p>
->>>>>>> origin/main
         <h1 className="mt-2 text-3xl font-bold">Welcome to your alumni hub</h1>
         <p className="mt-2 max-w-3xl text-gray-400">
           Update your professional profile, manage opportunities, share career guidance, and mentor students.
@@ -370,7 +364,6 @@ export default function AlumniDashboard() {
         ))}
       </section>
 
-<<<<<<< HEAD
       <div className="grid gap-8 xl:grid-cols-2">
         <section id="alumni-profile" className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
           <h2 className="text-xl font-semibold">Alumni profile</h2>
@@ -446,23 +439,11 @@ export default function AlumniDashboard() {
               ))}
               {skills.length === 0 && <p className="text-sm text-gray-500">No skills added yet.</p>}
             </div>
-=======
-      <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
-        <h2 className="text-xl font-semibold">Ways to get involved</h2>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-white/5 bg-[#073b36] p-5">
-            <h3 className="font-semibold">Mentor students</h3>
-            <p className="mt-2 text-sm text-gray-400">
-              Share practical advice and help students develop their skills.
-            </p>
->>>>>>> origin/main
           </div>
           {profile?.linkedin_url && <a className="mt-4 mr-4 inline-block text-sm text-cyan-300" href={profile.linkedin_url} target="_blank" rel="noreferrer">LinkedIn ↗</a>}
           {profile?.github_url && <a className="mt-4 inline-block text-sm text-cyan-300" href={profile.github_url} target="_blank" rel="noreferrer">GitHub ↗</a>}
         </section>
 
-<<<<<<< HEAD
         <section id="opportunities" className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
           <h2 className="text-xl font-semibold">Job and internship management</h2>
           <p className="mt-1 text-sm text-gray-400">Draft, publish, edit, close, or archive opportunities. Archived listings preserve application history.</p>
@@ -513,13 +494,6 @@ export default function AlumniDashboard() {
               </article>
             ))}
             {opportunities.length === 0 && <p className="text-sm text-gray-500">No opportunities yet.</p>}
-=======
-          <div className="rounded-xl border border-white/5 bg-[#073b36] p-5">
-            <h3 className="font-semibold">Share opportunities</h3>
-            <p className="mt-2 text-sm text-gray-400">
-              Help students discover internships, projects, and career paths.
-            </p>
->>>>>>> origin/main
           </div>
         </section>
       </div>
@@ -601,20 +575,9 @@ export default function AlumniDashboard() {
         </div>
       </section>
 
-<<<<<<< HEAD
       <Link href="/dashboard/alumni/leaderboard" className="block rounded-2xl border border-white/10 p-6 transition hover:border-cyan-400/50">
         <h2 className="text-xl font-semibold">Student Leaderboard →</h2>
         <p className="mt-2 text-sm text-gray-400">Explore opt-in student rankings, filters, and detailed student portfolios.</p>
-=======
-      <Link
-        href="/dashboard/career"
-        className="block rounded-2xl border border-white/10 p-5 transition hover:border-teal-400/50"
-      >
-        <h2 className="font-semibold">Career Hub →</h2>
-        <p className="mt-2 text-sm text-gray-400">
-          Explore career resources and opportunities.
-        </p>
->>>>>>> origin/main
       </Link>
     </div>
   );

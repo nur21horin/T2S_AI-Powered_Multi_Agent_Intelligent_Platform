@@ -1,6 +1,5 @@
 "use client";
 
-<<<<<<< HEAD
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 type Theme = "light" | "dark";
@@ -12,36 +11,19 @@ const THEME_STORAGE_KEY = "t2s-theme";
 export function ThemeProvider({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof window === "undefined") return "dark";
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === "light" ? "light" : saved === "dark" ? "dark" : "dark";
+  });
 
   useEffect(() => {
-    const currentTheme =
-      document.documentElement.dataset.theme === "light" ? "light" : "dark";
-    setTheme(currentTheme);
-    document.documentElement.classList.add("theme-ready");
-=======
-import { createContext, useContext, useEffect, useState } from "react";
-
-type Theme = "night" | "light";
-const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void }>({
-  theme: "night",
-  toggleTheme: () => {},
-});
-
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("night");
-
-  useEffect(() => {
-    const saved = window.localStorage.getItem("t2s-theme");
-    const initial: Theme = saved === "light" ? "light" : "night";
-    setTheme(initial);
-    document.documentElement.dataset.theme = initial;
->>>>>>> origin/main
-  }, []);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
 
   function toggleTheme() {
     setTheme((current) => {
-<<<<<<< HEAD
       const next = current === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
       document.documentElement.style.colorScheme = next;
@@ -50,16 +32,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // The current page still changes theme when storage is unavailable.
       }
-=======
-      const next = current === "night" ? "light" : "night";
-      document.documentElement.dataset.theme = next;
-      window.localStorage.setItem("t2s-theme", next);
->>>>>>> origin/main
       return next;
     });
   }
 
-<<<<<<< HEAD
   const value = useMemo(() => ({ theme, toggleTheme }), [theme]);
   return (
     <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
@@ -100,33 +76,24 @@ function MoonIcon() {
   );
 }
 
-export function ThemeToggle({ floating = false }: { floating?: boolean }) {
+export function ThemeToggle({
+  className = "",
+  floating = false,
+}: { className?: string; floating?: boolean }) {
   const context = useContext(ThemeContext);
   if (!context)
     throw new Error("ThemeToggle must be used within ThemeProvider.");
   const { theme, toggleTheme } = context;
   const isLight = theme === "light";
 
-=======
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
-}
-
-export function ThemeToggle({ className = "" }: { className?: string }) {
-  const { theme, toggleTheme } = useContext(ThemeContext);
->>>>>>> origin/main
   return (
     <button
       type="button"
       onClick={toggleTheme}
-<<<<<<< HEAD
       aria-label={`Switch to ${isLight ? "dark" : "light"} mode`}
       title={`Switch to ${isLight ? "dark" : "light"} mode`}
       aria-pressed={isLight}
-      className={`theme-toggle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 text-amber-300 transition-colors hover:border-cyan-400/40 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 ${floating ? "theme-toggle-floating" : ""}`}
+      className={`theme-toggle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 text-amber-300 transition-colors hover:border-cyan-400/40 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 ${floating ? "theme-toggle-floating" : ""} ${className}`}
     >
       {isLight ? <SunIcon /> : <MoonIcon />}
     </button>
@@ -143,14 +110,3 @@ export function GlobalThemeControls({
     </ThemeProvider>
   );
 }
-=======
-      aria-label={`Switch to ${theme === "night" ? "light" : "night"} mode`}
-      title={`Switch to ${theme === "night" ? "light" : "night"} mode`}
-      className={`theme-toggle ${className}`}
-    >
-      <span aria-hidden="true">{theme === "night" ? "N" : "L"}</span>
-      <span>{theme === "night" ? "Light mode" : "Night mode"}</span>
-    </button>
-  );
-}
->>>>>>> origin/main
