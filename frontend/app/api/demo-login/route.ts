@@ -15,10 +15,6 @@ const backendApiUrl = (
 ).replace(/\/$/, "");
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV !== "development") {
-    return NextResponse.json({ detail: "Demo login is available only in development." }, { status: 404 });
-  }
-
   let role: keyof typeof demoCredentials;
   try {
     const body: unknown = await request.json();

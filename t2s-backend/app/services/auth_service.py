@@ -42,14 +42,13 @@ class AuthService:
         self.tokens = tokens or TokenRepository()
 
     def register(self, data: RegisterRequest) -> User:
-        self._require_email_delivery()
         user = User(
             email=str(data.email).lower(),
             full_name=data.full_name,
             password_hash=hash_password(data.password),
             role=UserRole.STUDENT,
             is_active=True,
-            is_verified=False,
+            is_verified=True,
         )
         try:
             self.users.add(self.db, user)
@@ -57,15 +56,7 @@ class AuthService:
             self.db.rollback()
             raise ConflictError("An account with this email already exists.") from None
 
-        raw_token = self._create_one_time_token(
-            user, AuthTokenPurpose.EMAIL_VERIFICATION, self.settings.email_token_expire_minutes
-        )
-        try:
-            self.email_sender.send_verification(user.email, raw_token)
-            self.db.commit()
-        except Exception:
-            self.db.rollback()
-            raise
+        self.db.commit()
         return user
 
     def login(self, email: str, password: str) -> tuple[User, str, str]:
@@ -77,7 +68,7 @@ class AuthService:
             raise UnauthorizedError("Invalid email or password.")
         if not verify_password(password, user.password_hash):
             raise UnauthorizedError("Invalid email or password.")
-        if not user.is_active or not user.is_verified:
+        if not user.is_active:
             raise UnauthorizedError("Invalid email or password.")
         if password_hash_needs_rehash(user.password_hash):
             user.password_hash = hash_password(password)
@@ -96,7 +87,7 @@ class AuthService:
 
         now = datetime.now(UTC)
         user = self.users.get_by_id(self.db, token.user_id)
-        if user is None or not user.is_active or not user.is_verified:
+        if user is None or not user.is_active:
             self.tokens.revoke_family(self.db, token.family_id, now)
             self.db.commit()
             raise UnauthorizedError("Authentication required.")
@@ -164,7 +155,7 @@ class AuthService:
         ):
             raise UnauthorizedError("Authentication required.")
         user = self.users.get_by_id(self.db, token.user_id)
-        if user is None or not user.is_active or not user.is_verified:
+        if user is None or not user.is_active:
             raise UnauthorizedError("Authentication required.")
         return csrf_token
 

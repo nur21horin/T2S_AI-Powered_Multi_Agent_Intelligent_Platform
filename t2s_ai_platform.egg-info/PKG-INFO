@@ -1,0 +1,6 @@
+Metadata-Version: 2.4
+Name: t2s-ai-platform
+Version: 1.0.0
+Requires-Python: >=3.11
+Requires-Dist: langchain-core==1.7.6
+Requires-Dist: langchain-groq==1.1.3

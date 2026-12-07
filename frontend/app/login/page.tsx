@@ -7,12 +7,6 @@ import { useRouter } from "next/navigation";
 
 import { login, loginWithDemoAccount, type DemoRole } from "@/lib/api";
 
-const roleDashboard: Record<DemoRole, string> = {
-  student: "/dashboard/student",
-  teacher: "/dashboard/teacher",
-  alumni: "/dashboard/alumni",
-};
-
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -26,7 +20,7 @@ export default function LoginPage() {
     setLoadingAction("credentials");
     try {
       await login(email, password);
-      router.replace("/dashboard/ai");
+      router.replace("/dashboard");
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -43,7 +37,7 @@ export default function LoginPage() {
     setLoadingAction(role);
     try {
       await loginWithDemoAccount(role);
-      router.replace(roleDashboard[role]);
+      router.replace("/dashboard");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : `Unable to sign in as ${role}.`);
     } finally {
@@ -113,29 +107,27 @@ export default function LoginPage() {
             )}
           </form>
 
-          {process.env.NODE_ENV === "development" && (
-            <section aria-labelledby="demo-login-heading" className="mt-6 border-t border-white/10 pt-5">
-              <h2 id="demo-login-heading" className="text-sm font-semibold text-gray-300">Development demo accounts</h2>
-              <p className="mt-1 text-xs leading-5 text-gray-500">Demo passwords stay on the server and are never included in the production frontend.</p>
-              <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                {([
-                  ["student", "Login as Student"],
-                  ["teacher", "Login as Teacher"],
-                  ["alumni", "Login as Alumni"],
-                ] as const).map(([role, label]) => (
-                  <button
-                    key={role}
-                    type="button"
-                    disabled={loadingAction !== null}
-                    onClick={() => void handleDemoLogin(role)}
-                    className="rounded-xl border border-white/10 bg-[#0c1120] px-3 py-3 text-xs font-medium text-gray-200 transition hover:border-violet-400/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {loadingAction === role ? "Signing in…" : label}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+          <section aria-labelledby="demo-login-heading" className="mt-6 border-t border-white/10 pt-5">
+            <h2 id="demo-login-heading" className="text-sm font-semibold text-gray-300">Demo accounts</h2>
+            <p className="mt-1 text-xs leading-5 text-gray-500">Demo passwords stay on the server and are never included in the production frontend.</p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+              {([
+                ["student", "Login as Student"],
+                ["teacher", "Login as Teacher"],
+                ["alumni", "Login as Alumni"],
+              ] as const).map(([role, label]) => (
+                <button
+                  key={role}
+                  type="button"
+                  disabled={loadingAction !== null}
+                  onClick={() => void handleDemoLogin(role)}
+                  className="rounded-xl border border-white/10 bg-[#0c1120] px-3 py-3 text-xs font-medium text-gray-200 transition hover:border-violet-400/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loadingAction === role ? "Signing in…" : label}
+                </button>
+              ))}
+            </div>
+          </section>
 
           <p className="mt-6 text-center text-sm text-gray-400">
             New to T2S?{" "}
