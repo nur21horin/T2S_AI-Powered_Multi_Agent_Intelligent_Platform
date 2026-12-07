@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import logging
+
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
@@ -12,6 +14,8 @@ from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.schemas.common import ErrorResponse
 from app.services.email_service import DevelopmentEmailService, SMTPEmailService
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -29,11 +33,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     smtp_email_sender = SMTPEmailService(settings)
-    app.state.email_sender = (
-        DevelopmentEmailService(settings)
-        if settings.app_env.lower() == "development" and not smtp_email_sender.is_configured
-        else smtp_email_sender
-    )
+    if settings.app_env.lower() == "development" and not smtp_email_sender.is_configured:
+        app.state.email_sender = DevelopmentEmailService(settings)
+        logger.info(
+            "Email delivery: using local development console outbox (frontend=%s)",
+            settings.frontend_base_url,
+        )
+    else:
+        app.state.email_sender = smtp_email_sender
+        logger.info(
+            "Email delivery: using SMTP sender (host=%s, port=%s, frontend=%s, configured=%s)",
+            settings.smtp_host,
+            settings.smtp_port,
+            settings.frontend_base_url,
+            smtp_email_sender.is_configured,
+        )
     app.state.redis_client = None
     register_exception_handlers(app)
 

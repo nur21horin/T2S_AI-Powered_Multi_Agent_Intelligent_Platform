@@ -73,3 +73,63 @@ def test_admin_bootstrap_is_disabled_by_default_and_can_be_explicitly_enabled(mo
 
     monkeypatch.setenv("ADMIN_BOOTSTRAP_ENABLED", "true")
     assert Settings(_env_file=None).admin_bootstrap_enabled is True
+
+
+def test_production_requires_smtp_host():
+    with pytest.raises(ValueError, match="SMTP_HOST must be configured in production"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
+            rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            smtp_host="",
+            email_from="noreply@example.com",
+            frontend_base_url="https://example.com",
+        )
+
+
+def test_production_requires_email_from():
+    with pytest.raises(ValueError, match="EMAIL_FROM must be configured in production"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
+            rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            smtp_host="smtp.example.com",
+            email_from="",
+            frontend_base_url="https://example.com",
+        )
+
+
+def test_production_requires_frontend_base_url():
+    with pytest.raises(ValueError, match="FRONTEND_BASE_URL must be configured in production"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
+            rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+            smtp_host="smtp.example.com",
+            email_from="noreply@example.com",
+            frontend_base_url="",
+        )
+
+
+def test_production_with_all_email_config_passes():
+    s = Settings(
+        _env_file=None,
+        app_env="production",
+        jwt_secret_key=SecretStr("production-jwt-secret-key-with-at-least-32-bytes"),
+        rate_limit_key_secret=SecretStr("unit-test-rate-limit-secret-with-32-bytes"),
+        smtp_host="smtp.example.com",
+        smtp_port=587,
+        smtp_user="user",
+        smtp_password=SecretStr("pass"),
+        email_from="noreply@example.com",
+        frontend_base_url="https://example.com",
+        smtp_starttls=True,
+        smtp_use_ssl=False,
+    )
+    assert s.is_production
+    assert s.smtp_host == "smtp.example.com"
+    assert s.email_from == "noreply@example.com"
+    assert s.frontend_base_url == "https://example.com"

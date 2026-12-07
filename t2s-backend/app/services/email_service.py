@@ -73,8 +73,12 @@ class SMTPEmailService:
                         password.get_secret_value() if password else "",
                     )
                 smtp.send_message(message)
-        except (OSError, smtplib.SMTPException):
-            raise ServiceUnavailableError("Email delivery is unavailable.") from None
+        except (OSError, smtplib.SMTPException) as exc:
+            logger.exception(
+                "SMTP email delivery failed",
+                extra={"recipient": recipient, "subject": subject},
+            )
+            raise ServiceUnavailableError("Email delivery is unavailable.") from exc
 
 
 class DevelopmentEmailService:
