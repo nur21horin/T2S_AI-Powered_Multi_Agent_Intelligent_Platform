@@ -11,16 +11,16 @@ const THEME_STORAGE_KEY = "t2s-theme";
 export function ThemeProvider({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof window === "undefined") return "dark";
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === "light" ? "light" : saved === "dark" ? "dark" : "dark";
+  });
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    const initial: Theme =
-      saved === "light" ? "light" : saved === "dark" ? "dark" : "dark";
-    setTheme(initial);
-    document.documentElement.dataset.theme = initial;
-    document.documentElement.style.colorScheme = initial;
-  }, []);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
 
   function toggleTheme() {
     setTheme((current) => {
