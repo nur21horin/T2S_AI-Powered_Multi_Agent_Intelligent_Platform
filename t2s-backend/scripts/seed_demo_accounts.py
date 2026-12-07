@@ -1,20 +1,19 @@
-"""Initialize the local development DB and seed three demo accounts.
+"""Initialize the DB and seed three demo accounts.
 
-Development-only credentials (also used by the frontend demo buttons):
+Demo credentials:
   Student: student.demo@example.com / T2SDemo-Student-2026!
   Teacher: teacher.demo@example.com / T2SDemo-Teacher-2026!
   Alumni:  alumni.demo@example.com  / T2SDemo-Alumni-2026!
 
-These accounts and passwords are for local development and must never be used
-with production data or deployed environments.
+Set T2S_SEED_DEMO_ACCOUNTS=true to opt into seeding demo accounts in any
+environment (including production). Without this opt-in, seeding is a no-op
+to avoid accidentally deploying hardcoded demo credentials.
 """
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -62,19 +61,25 @@ DEMO_ACCOUNTS = (
 )
 
 
-def _user(db: Session, email: str, password: str, name: str, role: UserRole) -> User:
+def _should_seed_demo_accounts() -> bool:
+    import os
+
+    return os.environ.get("T2S_SEED_DEMO_ACCOUNTS", "").lower() == "true"
+
+
+def _user(db: Session, email: str, password: str, name: str, role: UserRole) -> tuple[User, bool]:
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
         user = User(email=email, full_name=name, password_hash=hash_password(password), role=role)
         db.add(user)
         db.flush()
     elif user.role != role:
-        raise RuntimeError(f"The local demo email {email} is already assigned to another role.")
-    user.full_name = name
-    user.password_hash = hash_password(password)
+        raise RuntimeError(f"Demo email {email} is already assigned to another role.")
+    else:
+        return user, False
     user.is_active = True
     user.is_verified = True
-    return user
+    return user, True
 
 
 def _skill(db: Session, user: User, name: str) -> None:
@@ -99,25 +104,54 @@ def _interest(db: Session, user: User, name: str) -> None:
         db.add(UserInterest(user_id=user.id, interest_id=item.id))
 
 
-def seed_demo_accounts(settings: Settings | None = None) -> None:
+def seed_demo_accounts(settings: Settings | None = None) -> dict[str, int]:
+    if not _should_seed_demo_accounts():
+        raise RuntimeError("Set T2S_SEED_DEMO_ACCOUNTS=true to explicitly enable demo seeding.")
     settings = settings or Settings()
     database_url = settings.database_url.get_secret_value() if settings.database_url else ""
-    if settings.app_env.lower() != "development":
-        raise RuntimeError("Demo accounts can only be seeded when APP_ENV=development.")
-    if not database_url.startswith("sqlite:"):
-        raise RuntimeError("Demo accounts require the local SQLite development database.")
+    if not database_url:
+        raise RuntimeError("Demo accounts require a configured DATABASE_URL.")
 
-    root = Path(__file__).resolve().parents[1]
-    alembic_cfg = Config(str(root / "alembic.ini"))
-    alembic_cfg.set_main_option("script_location", str(root / "alembic"))
-    command.upgrade(alembic_cfg, "head")
+    is_sqlite = database_url.startswith("sqlite:")
+    if settings.is_production and not database_url.startswith(("postgresql:", "postgresql+")):
+        raise RuntimeError("Production demo seeding requires a PostgreSQL DATABASE_URL.")
+    if not settings.is_production and not is_sqlite:
+        raise RuntimeError("Local demo account seeding requires a SQLite DATABASE_URL.")
 
     engine = create_db_engine(settings)
     try:
-        with Session(engine) as db:
-            student = _user(db, *DEMO_ACCOUNTS[0])
-            teacher = _user(db, *DEMO_ACCOUNTS[1])
-            alumni = _user(db, *DEMO_ACCOUNTS[2])
+        # Local development retains its migration behavior, but migrations must use
+        # the exact SQLite engine selected above rather than re-reading .env URLs.
+        # Production schema changes remain a separate deployment operation.
+        if is_sqlite:
+            from alembic import command
+            from alembic.config import Config
+
+            root = Path(__file__).resolve().parents[1]
+            alembic_cfg = Config(str(root / "alembic.ini"))
+            alembic_cfg.set_main_option("script_location", str(root / "alembic"))
+            with engine.connect() as connection:
+                alembic_cfg.attributes["connection"] = connection
+                command.upgrade(alembic_cfg, "head")
+
+        with Session(engine) as db, db.begin():
+            created_users = 0
+            skipped_users = 0
+            db.info["seed_created_records"] = 0
+
+            @event.listens_for(db, "before_flush")
+            def _count_created_records(session, _flush_context, _instances):
+                session.info["seed_created_records"] += len(session.new)
+
+            student, created = _user(db, *DEMO_ACCOUNTS[0])
+            created_users += created
+            skipped_users += not created
+            teacher, created = _user(db, *DEMO_ACCOUNTS[1])
+            created_users += created
+            skipped_users += not created
+            alumni, created = _user(db, *DEMO_ACCOUNTS[2])
+            created_users += created
+            skipped_users += not created
             db.flush()
 
             if db.scalar(select(StudentProfile).where(StudentProfile.user_id == student.id)) is None:
@@ -256,16 +290,19 @@ def seed_demo_accounts(settings: Settings | None = None) -> None:
                         status=OpportunityStatus.PUBLISHED,
                     ))
 
-            db.commit()
+            db.flush()
+            sample_records_created = db.info["seed_created_records"] - created_users
+            return {"accounts_created": created_users, "accounts_skipped": skipped_users,
+                    "sample_records_created": sample_records_created}
     finally:
         engine.dispose()
 
 
 def main() -> int:
-    seed_demo_accounts()
-    print("Local demo accounts and sample dashboard data are ready.")
-    for email, _, _, role in DEMO_ACCOUNTS:
-        print(f"{role.value}: {email}")
+    summary = seed_demo_accounts()
+    print("Demo account seed complete.")
+    print(f"Accounts created: {summary['accounts_created']}; skipped: {summary['accounts_skipped']}")
+    print(f"Sample records created: {summary['sample_records_created']}")
     return 0
 
 
