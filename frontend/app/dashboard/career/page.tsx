@@ -62,7 +62,7 @@ export default function CareerPage() {
     <div className="space-y-8">
       {/* Heading */}
       <section>
-        <p className="text-sm font-medium text-teal-300">
+        <p className="text-sm font-medium text-cyan-300">
           CAREER DEVELOPMENT
         </p>
 
@@ -105,7 +105,7 @@ export default function CareerPage() {
             onClick={() => setActiveTab(tab)}
             className={`rounded-xl px-4 py-2 text-sm transition ${
               activeTab === tab
-                ? "bg-emerald-500 text-white"
+                ? "bg-violet-500 text-white"
                 : "border border-white/10 text-gray-400 hover:text-white"
             }`}
           >
@@ -125,87 +125,12 @@ export default function CareerPage() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-<<<<<<< HEAD
             <article className="rounded-2xl border border-violet-400/20 bg-white/[0.035] p-5 hover:border-violet-400/40 lg:col-span-2">
               <span className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-300">Career Agent</span>
               <h3 className="mt-5 text-xl font-semibold">Personalized career paths</h3>
               <p className="mt-2 text-sm leading-6 text-gray-400">Career path recommendations and skill-gap analysis are generated for your profile by the Career Agent. This backend does not publish a static career-path catalog.</p>
               <Link href="/dashboard/ai" className="mt-5 inline-flex rounded-xl bg-violet-500 px-5 py-3 text-sm font-medium">Ask the Career Agent →</Link>
             </article>
-=======
-            {careers.map((career) => {
-              const isSaved = savedCareers.includes(career.id);
-
-              return (
-                <article
-                  key={career.id}
-                  className="rounded-2xl border border-white/10 bg-white/[0.035] p-5 hover:border-emerald-400/40"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">
-                      {career.category}
-                    </span>
-                    <span className="text-xs text-gray-400">
-                      {career.level}
-                    </span>
-                  </div>
-
-                  <h3 className="mt-5 text-xl font-semibold">
-                    {career.title}
-                  </h3>
-
-                  <p className="mt-2 text-sm leading-6 text-gray-400">
-                    {career.description}
-                  </p>
-
-                  <div className="mt-5">
-                    <p className="text-xs font-semibold text-gray-400">
-                      REQUIRED SKILLS
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {career.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="rounded-lg border border-white/10 bg-[#073b36] px-3 py-2 text-xs text-gray-300"
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-5">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-gray-400">
-                        Example skill match
-                      </span>
-                      <span className="text-teal-300">{career.match}%</span>
-                    </div>
-
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-teal-400"
-                        style={{ width: `${career.match}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleCareer(career.id)}
-                    className={`mt-5 w-full rounded-xl border px-4 py-3 text-sm transition ${
-                      isSaved
-                        ? "border-teal-400/30 bg-teal-400/10 text-teal-300"
-                        : "border-white/10 bg-white/[0.04] text-gray-300 hover:border-emerald-400/40"
-                    }`}
-                  >
-                    {isSaved ? "Saved ✓" : "Save Career Path"}
-                  </button>
-                </article>
-              );
-            })}
->>>>>>> origin/main
           </div>
         </section>
       )}
@@ -229,13 +154,8 @@ export default function CareerPage() {
                 className="rounded-2xl border border-white/10 bg-white/[0.035] p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-<<<<<<< HEAD
                   <span className="rounded-full bg-cyan-400/10 px-3 py-1 text-xs text-cyan-300">
                     {opportunity.opportunity_type}
-=======
-                  <span className="rounded-full bg-teal-400/10 px-3 py-1 text-xs text-teal-300">
-                    {opportunity.type}
->>>>>>> origin/main
                   </span>
                   <span className="text-xs text-gray-500">
                     {opportunity.location || "Location not specified"}
@@ -261,7 +181,7 @@ export default function CareerPage() {
                 <button
                   type="button"
                   onClick={() => toggleOpportunity(opportunity.id)}
-                  className="mt-5 rounded-xl border border-white/10 px-4 py-3 text-sm text-gray-300 hover:border-teal-400/40"
+                  className="mt-5 rounded-xl border border-white/10 px-4 py-3 text-sm text-gray-300 hover:border-cyan-400/40"
                 >
                   {isSaved ? "Saved ✓" : "Save Opportunity"}
                 </button>
